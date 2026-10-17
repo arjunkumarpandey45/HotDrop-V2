@@ -7,6 +7,9 @@ import com.arjun.hotdrop_backend.dto.OAuthAccountResponseDto;
 import com.arjun.hotdrop_backend.dto.OAuthExchangeRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthLinkRequestDto;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
+import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
+import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
+import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +32,7 @@ import java.util.List;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -54,8 +58,10 @@ class OAuth2ControllerTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
+        ErrorMapper errorMapper = new ErrorMapper();
         mockMvc = MockMvcBuilders.standaloneSetup(oAuth2Controller)
                 .setCustomArgumentResolvers(new org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler(errorMapper))
                 .build();
     }
 
@@ -134,9 +140,36 @@ class OAuth2ControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(cookie().value("accessToken", "jwt-access"))
                 .andExpect(cookie().value("refreshToken", "jwt-refresh"))
+                .andExpect(cookie().maxAge("oauth2_link_token", 0))
                 .andExpect(jsonPath("$.hotdropId").value("johndoe"));
 
         verify(oAuth2AccountService).linkAccountWithPassword("token-abc", "mypassword");
+    }
+
+    @Test
+    @DisplayName("POST /auth/oauth2/link with token in HttpOnly cookie should link account and clear cookie")
+    void testLinkAccountWithPasswordSuccess_FromCookie() throws Exception {
+        OAuthLinkRequestDto requestDto = new OAuthLinkRequestDto(null, "mypassword");
+
+        LoginResponseDto loginDto = new LoginResponseDto();
+        loginDto.setHotdropId("johndoe");
+        loginDto.setEmail("john@example.com");
+
+        AuthResultDto authResult = new AuthResultDto("jwt-access", "jwt-refresh", loginDto);
+
+        when(oAuth2AccountService.linkAccountWithPassword("cookie-token-123", "mypassword")).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/oauth2/link")
+                        .cookie(new jakarta.servlet.http.Cookie("oauth2_link_token", "cookie-token-123"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", "jwt-access"))
+                .andExpect(cookie().value("refreshToken", "jwt-refresh"))
+                .andExpect(cookie().maxAge("oauth2_link_token", 0))
+                .andExpect(jsonPath("$.hotdropId").value("johndoe"));
+
+        verify(oAuth2AccountService).linkAccountWithPassword("cookie-token-123", "mypassword");
     }
 
     @Test
@@ -200,5 +233,41 @@ class OAuth2ControllerTest {
                         .principal(auth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Invalid authentication provider")));
+    }
+
+    @Test
+    @DisplayName("DELETE /users/oauth2/unlink/{provider} should return 400 when attempting to unlink sole auth method")
+    void testUnlinkSoleMethod_ReturnsBadRequest() throws Exception {
+        UserDetails userDetails = User.withUsername("johndoe").password("").roles("USER").build();
+        org.springframework.security.core.Authentication auth =
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        userDetails, null, userDetails.getAuthorities());
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+
+        doThrow(new IllegalStateException("Cannot disconnect your only login method."))
+                .when(oAuth2AccountService).unlinkAccount("johndoe", AuthProvider.GOOGLE);
+
+        mockMvc.perform(delete("/users/oauth2/unlink/google")
+                        .principal(auth))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Cannot disconnect your only login method")));
+    }
+
+    @Test
+    @DisplayName("DELETE /users/oauth2/unlink/{provider} should return 404 when provider is not linked")
+    void testUnlinkNonLinkedProvider_ReturnsNotFound() throws Exception {
+        UserDetails userDetails = User.withUsername("johndoe").password("").roles("USER").build();
+        org.springframework.security.core.Authentication auth =
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        userDetails, null, userDetails.getAuthorities());
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+
+        doThrow(new ResourceNotFoundException("No linked account found for provider GITHUB"))
+                .when(oAuth2AccountService).unlinkAccount("johndoe", AuthProvider.GITHUB);
+
+        mockMvc.perform(delete("/users/oauth2/unlink/github")
+                        .principal(auth))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message", containsString("No linked account found for provider GITHUB")));
     }
 }

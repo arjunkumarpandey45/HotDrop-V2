@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -61,14 +63,24 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                     .build();
 
             String token = oAuth2AccountService.createLinkToken(linkData);
+
+            boolean isSecure = request.isSecure() || (frontendUrl != null && frontendUrl.startsWith("https://"));
+            ResponseCookie linkCookie = ResponseCookie.from("oauth2_link_token", token)
+                    .httpOnly(true)
+                    .secure(isSecure)
+                    .path("/")
+                    .maxAge(300)
+                    .sameSite("Lax")
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, linkCookie.toString());
+
             targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
                     .queryParam("action", "link_required")
                     .queryParam("provider", provider.name().toLowerCase())
                     .queryParam("email", customOAuth2User.getOAuth2UserInfo().getEmail())
-                    .queryParam("token", token)
                     .build().toUriString();
 
-            log.info("OAuth2 account linking required for email {}. Redirecting to link confirmation.",
+            log.info("OAuth2 account linking required for email {}. Redirecting to link confirmation with secure cookie.",
                     customOAuth2User.getOAuth2UserInfo().getEmail());
         }
 

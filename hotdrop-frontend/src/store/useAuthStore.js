@@ -65,6 +65,12 @@ export const useAuthStore = create((set, get) => ({
         isCheckingAuth: false,
       });
 
+      try {
+        await get().checkAuth();
+      } catch {
+        // Keep login session active even if me fetch fails
+      }
+
       return {
         success: true,
         ...userData,
@@ -104,7 +110,7 @@ export const useAuthStore = create((set, get) => ({
       return;
     }
 
-    if (get().isLoggedIn && get().user) {
+    if (get().isLoggedIn && get().user?.id) {
       set({ isCheckingAuth: false });
       return;
     }

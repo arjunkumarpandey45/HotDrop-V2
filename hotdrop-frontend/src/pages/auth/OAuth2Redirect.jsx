@@ -88,7 +88,7 @@ const OAuth2Redirect = () => {
     try {
       setSubmitting(true);
       const res = await api.post("/auth/oauth2/link", {
-        token,
+        token: token || undefined,
         password: password.trim(),
       });
 
@@ -119,7 +119,7 @@ const OAuth2Redirect = () => {
   };
 
   // If action is link_required, show password confirmation UI
-  if (action === "link_required" && token) {
+  if (action === "link_required") {
     const formattedProvider = provider
       ? provider.charAt(0).toUpperCase() + provider.slice(1).toLowerCase()
       : "OAuth Provider";

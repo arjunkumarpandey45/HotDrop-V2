@@ -25,6 +25,7 @@ import com.arjun.hotdrop_backend.utils.MaskUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -123,7 +124,24 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 .roles(Set.of(userRole))
                 .build();
 
-        User savedUser = userRepo.save(newUser);
+        User savedUser;
+        try {
+            savedUser = userRepo.save(newUser);
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Concurrent user creation race detected for email {}. Re-fetching resolved user.",
+                    email != null ? MaskUtils.maskEmail(email) : "unknown");
+            if (email != null) {
+                Optional<User> existingUserOpt = userRepo.findByEmail(email);
+                if (existingUserOpt.isPresent()) {
+                    return CustomOAuth2User.linkRequired(userInfo, existingUserOpt.get());
+                }
+            }
+            Optional<UserOAuthAccount> existingAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
+            if (existingAccountOpt.isPresent()) {
+                return CustomOAuth2User.authenticated(userInfo, existingAccountOpt.get().getUser());
+            }
+            throw e;
+        }
 
         UserOAuthAccount newOAuthAccount = UserOAuthAccount.builder()
                 .user(savedUser)
@@ -132,7 +150,18 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 .email(email)
                 .build();
 
-        userOAuthAccountRepo.save(newOAuthAccount);
+        try {
+            userOAuthAccountRepo.save(newOAuthAccount);
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Concurrent OAuth signup race detected for provider: {}, providerUserId: {}. Re-fetching resolved account.",
+                    provider, providerUserId);
+            Optional<UserOAuthAccount> resolvedOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
+            if (resolvedOpt.isPresent()) {
+                User resolvedUser = resolvedOpt.get().getUser();
+                return CustomOAuth2User.authenticated(userInfo, resolvedUser);
+            }
+            throw e;
+        }
 
         log.info("Provisioned new user {} with {} OAuth account", savedUser.getHotdropId(), provider);
         return CustomOAuth2User.authenticated(userInfo, savedUser);
@@ -242,15 +271,30 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new BadCredentialsException("Invalid password. Linking failed.");
         }
 
-        if (!userOAuthAccountRepo.existsByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId())) {
+        Optional<UserOAuthAccount> existingLinkOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId());
+        if (existingLinkOpt.isPresent()) {
+            User linkedUser = existingLinkOpt.get().getUser();
+            if (!linkedUser.getId().equals(user.getId())) {
+                log.warn("Account link rejected: provider account {} ({}) already linked to user {}",
+                        linkData.getProvider(), linkData.getProviderUserId(), linkedUser.getHotdropId());
+                throw new IllegalStateException("This " + linkData.getProvider() + " account is already linked to another HotDrop user.");
+            }
+        } else {
             UserOAuthAccount account = UserOAuthAccount.builder()
                     .user(user)
                     .provider(linkData.getProvider())
                     .providerUserId(linkData.getProviderUserId())
                     .email(linkData.getEmail())
                     .build();
-            userOAuthAccountRepo.save(account);
-            log.info("Successfully linked provider {} to user {}", linkData.getProvider(), user.getHotdropId());
+            try {
+                userOAuthAccountRepo.save(account);
+                log.info("Successfully linked provider {} to user {}", linkData.getProvider(), user.getHotdropId());
+            } catch (DataIntegrityViolationException e) {
+                log.warn("Concurrent link race detected for provider {} and user {}", linkData.getProvider(), user.getHotdropId());
+                if (!userOAuthAccountRepo.existsByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId())) {
+                    throw e;
+                }
+            }
         }
 
         user.setLastLoginAt(LocalDateTime.now());
@@ -278,7 +322,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         if (!hasPassword && oauthCount <= 1) {
             log.warn("Unlink rejected for user {}: cannot disconnect only authentication method", user.getHotdropId());
-            throw new IllegalStateException("Cannot disconnect your only login method. Please set a password or link another account first.");
+            throw new IllegalStateException("Cannot disconnect your only login method. Please set a password or connect another login method before unlinking " + provider.name() + ".");
         }
 
         UserOAuthAccount account = userOAuthAccountRepo.findByUserIdAndProvider(user.getId(), provider)
@@ -307,6 +351,8 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 .toList();
 
         return LinkedAccountsSummaryDto.builder()
+                .hotdropId(user.getHotdropId())
+                .email(user.getEmail())
                 .hasPassword(hasPassword)
                 .linkedAccounts(dtos)
                 .build();

@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class OAuthLinkRequestDto {
 
-    @NotBlank(message = "Link token is required")
     private String token;
 
     @NotBlank(message = "Password is required")

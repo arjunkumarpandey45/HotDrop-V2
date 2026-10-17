@@ -32,7 +32,6 @@ const Navbar = () => {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [isDesktopNotificationOpen, setIsDesktopNotificationOpen] = useState(false);
   const [isMobileNotificationOpen, setIsMobileNotificationOpen] = useState(false);
-  const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [suggestions, setSuggestions] = useState([]);
@@ -99,6 +98,16 @@ const Navbar = () => {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showSuggestions]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setIsProfileOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   useEffect(() => {
     const q = searchQuery.trim().replace(/^@/, "");
@@ -208,7 +217,6 @@ const Navbar = () => {
     setShowSuggestions(false);
     setIsDesktopNotificationOpen(false);
     setIsMobileNotificationOpen(false);
-    setIsMobileSettingsOpen(false);
   };
 
   const handleNotificationButtonClick = (isMobile = false) => {
@@ -235,7 +243,6 @@ const Navbar = () => {
       }
     }
     setIsProfileOpen(false);
-    setIsMobileSettingsOpen(false);
   };
 
   const handleLogout = async () => {
@@ -344,7 +351,7 @@ const Navbar = () => {
 
   return (
     <header className={`fixed left-0 right-0 top-0 z-50 px-3 sm:px-4 transition-all duration-300 ${scrolled ? "pt-2" : "pt-3 sm:pt-4"}`}>
-      {(isProfileOpen || isSidebarOpen || isLoginPromptOpen || showSuggestions || isMobileNotificationOpen || isDesktopNotificationOpen || isMobileSettingsOpen) && (
+      {(isProfileOpen || isSidebarOpen || isLoginPromptOpen || showSuggestions || isMobileNotificationOpen || isDesktopNotificationOpen) && (
         <button
           type="button"
           aria-label="Close menu overlays"
@@ -478,87 +485,15 @@ const Navbar = () => {
               <div className="relative md:hidden">
                 <button
                   onClick={() => {
-                    setIsMobileSettingsOpen((prev) => !prev);
                     setIsMobileNotificationOpen(false);
                     setIsDesktopNotificationOpen(false);
+                    navigate(isLoggedIn ? "/settings" : "/login");
                   }}
-                  className={`rounded-xl p-2 transition cursor-pointer ${
-                    isMobileSettingsOpen
-                      ? "bg-blue-50 text-blue-600"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
+                  className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
                   aria-label="Settings"
                 >
                   <Settings className="h-5 w-5" />
                 </button>
-
-                {isMobileSettingsOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-48 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 z-50">
-                    {isLoggedIn ? (
-                      <>
-                        <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                          <p className="text-xs font-black text-slate-900 lowercase truncate">
-                            @{user?.hotdropId || user?.username}
-                          </p>
-                          <p className="text-[10px] text-slate-400 font-medium truncate">
-                            {user?.email}
-                          </p>
-                        </div>
-
-                        
-
-                        <Link
-                          to={`/user/userprofile/${user?.hotdropId || user?.username}`}
-                          onClick={() => setIsMobileSettingsOpen(false)}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                        >
-                          <User className="h-4 w-4 text-blue-600" /> My Profile
-                        </Link>
-<Link
-                          to="/analytics"
-                          onClick={() => setIsMobileSettingsOpen(false)}
-                          className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors group"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <BarChart3 className="h-4 w-4 text-indigo-600 group-hover:scale-110 transition-transform" />
-                            <span>Analytics</span>
-                          </div>
-                          <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
-                            Live
-                          </span>
-                        </Link>
-                        <button
-                          onClick={() => {
-                            setIsMobileSettingsOpen(false);
-                            handleLogout().catch((err) => {
-                              console.error("Logout failed:", err);
-                            });
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                        >
-                          <LogOut className="h-4 w-4" /> Logout
-                        </button>
-                      </>
-                    ) : (
-                      <div className="space-y-1 p-1">
-                        <Link
-                          to="/login"
-                          onClick={() => setIsMobileSettingsOpen(false)}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                        >
-                          <User className="h-4 w-4 text-blue-600" /> Log In
-                        </Link>
-                        <Link
-                          to="/signup"
-                          onClick={() => setIsMobileSettingsOpen(false)}
-                          className="flex w-full items-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:bg-blue-700"
-                        >
-                          <UserPlus className="h-4 w-4" /> Join
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
 
               <div className="hidden md:block">
@@ -604,8 +539,6 @@ const Navbar = () => {
                           </p>
                         </div>
 
-                        
-
                         <Link
                           to={`/user/userprofile/${user?.hotdropId || user?.username}`}
                           onClick={() => setIsProfileOpen(false)}
@@ -613,7 +546,14 @@ const Navbar = () => {
                         >
                           <User className="h-4 w-4 text-blue-600" /> My Profile
                         </Link>
-<Link
+                        <Link
+                          to="/settings"
+                          onClick={() => setIsProfileOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <Settings className="h-4 w-4 text-slate-600" /> Settings
+                        </Link>
+                        <Link
                           to="/analytics"
                           onClick={() => setIsProfileOpen(false)}
                           className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors group"

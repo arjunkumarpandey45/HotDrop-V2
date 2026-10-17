@@ -47,6 +47,8 @@ public class SecurityConfig {
                         sessionConfig.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/auth/set-password", "/auth/change-password")
+                        .authenticated()
                         .requestMatchers("/auth/**", "/oauth2/**", "/login/oauth2/**")
                         .permitAll()
                         .requestMatchers(

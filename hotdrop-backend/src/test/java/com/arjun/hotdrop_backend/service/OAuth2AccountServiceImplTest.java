@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -288,8 +289,8 @@ class OAuth2AccountServiceImplTest {
         when(valueOperations.getAndDelete(key)).thenReturn(objectMapper.writeValueAsString(linkData));
         when(userRepo.findById(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches("secret123", sampleUser.getPassword())).thenReturn(true);
-        when(userOAuthAccountRepo.existsByProviderAndProviderUserId(AuthProvider.GITHUB, "github-888"))
-                .thenReturn(false);
+        when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GITHUB, "github-888"))
+                .thenReturn(Optional.empty());
 
         when(jwtService.generateTokenFromHotdropId(sampleUser.getHotdropId())).thenReturn("access-token-123");
         RefreshToken rt = RefreshToken.builder().token("refresh-token-123").user(sampleUser).build();
@@ -422,8 +423,173 @@ class OAuth2AccountServiceImplTest {
         LinkedAccountsSummaryDto summary = oAuth2AccountService.getLinkedAccountsSummary(sampleUser.getHotdropId());
 
         assertThat(summary.isHasPassword()).isTrue();
+        assertThat(summary.getHotdropId()).isEqualTo(sampleUser.getHotdropId());
+        assertThat(summary.getEmail()).isEqualTo(sampleUser.getEmail());
         assertThat(summary.getLinkedAccounts()).hasSize(1);
         assertThat(summary.getLinkedAccounts().get(0).getProvider()).isEqualTo(AuthProvider.GOOGLE);
         assertThat(summary.getLinkedAccounts().get(0).getEmail()).isEqualTo("john@gmail.com");
+    }
+
+    @Test
+    @DisplayName("Should allow unlinking when user has no password but two OAuth providers")
+    void shouldAllowUnlinkingWhenUserHasNoPassword_ButTwoOAuthProviders() {
+        sampleUser.setPassword(null);
+
+        UserOAuthAccount googleAccount = UserOAuthAccount.builder()
+                .user(sampleUser)
+                .provider(AuthProvider.GOOGLE)
+                .providerUserId("google-123")
+                .build();
+
+        when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
+        when(userOAuthAccountRepo.countByUserId(sampleUser.getId())).thenReturn(2L);
+        when(userOAuthAccountRepo.findByUserIdAndProvider(sampleUser.getId(), AuthProvider.GOOGLE))
+                .thenReturn(Optional.of(googleAccount));
+
+        oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GOOGLE);
+
+        verify(userOAuthAccountRepo).delete(googleAccount);
+    }
+
+    @Test
+    @DisplayName("Should throw ResourceNotFoundException when unlinking provider not linked")
+    void shouldThrowResourceNotFound_WhenUnlinkingProviderNotLinked() {
+        when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
+        when(userOAuthAccountRepo.countByUserId(sampleUser.getId())).thenReturn(1L);
+        when(userOAuthAccountRepo.findByUserIdAndProvider(sampleUser.getId(), AuthProvider.GITHUB))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GITHUB))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("No linked account found for provider GITHUB");
+
+        verify(userOAuthAccountRepo, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Should reject linking when provider is already linked to a different HotDrop account")
+    void shouldRejectLinkingWhenProviderAlreadyLinkedToDifferentUser() throws Exception {
+        String token = "link-token-cross";
+        String key = "oauth2:link:" + token;
+
+        User differentUser = User.builder()
+                .id(UUID.randomUUID())
+                .hotdropId("anotheruser")
+                .email("another@example.com")
+                .build();
+
+        OAuthLinkData linkData = OAuthLinkData.builder()
+                .userId(sampleUser.getId())
+                .provider(AuthProvider.GITHUB)
+                .providerUserId("github-conflict-id")
+                .email(sampleUser.getEmail())
+                .build();
+
+        UserOAuthAccount conflictAccount = UserOAuthAccount.builder()
+                .user(differentUser)
+                .provider(AuthProvider.GITHUB)
+                .providerUserId("github-conflict-id")
+                .build();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.getAndDelete(key)).thenReturn(objectMapper.writeValueAsString(linkData));
+        when(userRepo.findById(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("mypassword", sampleUser.getPassword())).thenReturn(true);
+        when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GITHUB, "github-conflict-id"))
+                .thenReturn(Optional.of(conflictAccount));
+
+        assertThatThrownBy(() -> oAuth2AccountService.linkAccountWithPassword(token, "mypassword"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("already linked to another HotDrop user");
+
+        verify(userOAuthAccountRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Should handle concurrent OAuth signup race condition via DataIntegrityViolationException")
+    void shouldHandleConcurrentOAuthSignupRace_DataIntegrityViolation() {
+        Map<String, Object> attributes = Map.of(
+                "sub", "google-race-1",
+                "email", "race@example.com",
+                "name", "Race User"
+        );
+        OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(attributes);
+
+        when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GOOGLE, "google-race-1"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(UserOAuthAccount.builder()
+                        .user(sampleUser)
+                        .provider(AuthProvider.GOOGLE)
+                        .providerUserId("google-race-1")
+                        .build()));
+
+        when(userRepo.findByEmail("race@example.com")).thenReturn(Optional.empty());
+        when(roleRepo.findByRoleName(RoleType.USER)).thenReturn(Optional.of(userRole));
+        when(userRepo.existsByHotdropId(anyString())).thenReturn(false);
+        when(userRepo.save(any(User.class))).thenReturn(sampleUser);
+        when(userOAuthAccountRepo.save(any(UserOAuthAccount.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+        CustomOAuth2User result = oAuth2AccountService.processOAuth2User(userInfo, AuthProvider.GOOGLE);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getFlowStatus()).isEqualTo(OAuthFlowStatus.AUTHENTICATED);
+        assertThat(result.getUser()).isEqualTo(sampleUser);
+    }
+
+    @Test
+    @DisplayName("Should handle concurrent user creation race condition with duplicate email by requiring account linking")
+    void shouldHandleConcurrentOAuthSignupRace_DuplicateEmail_RequiresLinking() {
+        Map<String, Object> attributes = Map.of(
+                "sub", "google-race-2",
+                "email", "race2@example.com",
+                "name", "Race User Two"
+        );
+        OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(attributes);
+
+        when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GOOGLE, "google-race-2"))
+                .thenReturn(Optional.empty());
+        when(userRepo.findByEmail("race2@example.com"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(sampleUser));
+        when(roleRepo.findByRoleName(RoleType.USER)).thenReturn(Optional.of(userRole));
+        when(userRepo.existsByHotdropId(anyString())).thenReturn(false);
+        when(userRepo.save(any(User.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint on email"));
+
+        CustomOAuth2User result = oAuth2AccountService.processOAuth2User(userInfo, AuthProvider.GOOGLE);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getFlowStatus()).isEqualTo(OAuthFlowStatus.LINK_REQUIRED);
+        assertThat(result.getUser()).isEqualTo(sampleUser);
+    }
+
+    @Test
+    @DisplayName("Should prevent authorization exchange code replay attack using atomic getAndDelete")
+    void shouldRejectExchangeCodeReplay_ThrowsIllegalArgumentException() {
+        String code = "single-use-code-123";
+        String key = "oauth2:code:" + code;
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.getAndDelete(key))
+                .thenReturn(sampleUser.getId().toString())
+                .thenReturn(null);
+
+        when(userRepo.findById(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        when(jwtService.generateTokenFromHotdropId(sampleUser.getHotdropId())).thenReturn("access-jwt");
+        when(refreshTokenService.createRefreshToken(sampleUser.getHotdropId()))
+                .thenReturn(RefreshToken.builder().token("refresh-jwt").user(sampleUser).build());
+        LoginResponseDto loginDto = new LoginResponseDto();
+        when(authMapper.toLoginResponseDto(any(), any(), any())).thenReturn(loginDto);
+        when(authMapper.toAuthResultDto(any(), any(), any())).thenReturn(new AuthResultDto("access-jwt", "refresh-jwt", loginDto));
+
+        // First attempt succeeds
+        AuthResultDto firstResult = oAuth2AccountService.exchangeCode(code);
+        assertThat(firstResult).isNotNull();
+
+        // Second attempt fails atomically
+        assertThatThrownBy(() -> oAuth2AccountService.exchangeCode(code))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid or expired authorization code");
     }
 }

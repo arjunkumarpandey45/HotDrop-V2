@@ -8,7 +8,9 @@ import com.arjun.hotdrop_backend.dto.OAuthExchangeRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthLinkRequestDto;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
+import com.arjun.hotdrop_backend.utils.CookieUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,9 +54,26 @@ public class OAuth2Controller {
     @PostMapping("/auth/oauth2/link")
     public ResponseEntity<LoginResponseDto> linkAccountWithPassword(
             @Valid @RequestBody OAuthLinkRequestDto requestDto,
-            HttpServletRequest request) {
+            HttpServletRequest request,
+            HttpServletResponse response) {
         log.info("Processing OAuth2 account link request with password.");
-        AuthResultDto authResult = oAuth2AccountService.linkAccountWithPassword(requestDto.getToken(), requestDto.getPassword());
+
+        String token = requestDto.getToken();
+        if (token == null || token.isBlank()) {
+            token = CookieUtils.extractCookie(request, "oauth2_link_token");
+        }
+
+        AuthResultDto authResult = oAuth2AccountService.linkAccountWithPassword(token, requestDto.getPassword());
+
+        ResponseCookie clearLinkCookie = ResponseCookie.from("oauth2_link_token", "")
+                .httpOnly(true)
+                .secure(isSecure(request))
+                .path("/")
+                .maxAge(0)
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, clearLinkCookie.toString());
+
         return buildAuthResponse(authResult, isSecure(request));
     }
 

@@ -12,6 +12,8 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LinkedAccountsSummaryDto {
+    private String hotdropId;
+    private String email;
     private boolean hasPassword;
     private List<OAuthAccountResponseDto> linkedAccounts;
 }

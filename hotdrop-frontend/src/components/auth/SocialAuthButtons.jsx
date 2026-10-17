@@ -61,4 +61,5 @@ const SocialAuthButtons = ({ mode = "login" }) => {
   );
 };
 
+export { GoogleIcon, GithubIcon };
 export default SocialAuthButtons;

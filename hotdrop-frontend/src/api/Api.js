@@ -79,6 +79,14 @@ API.interceptors.response.use(
       throw error;
     }
 
+    if (
+      originalRequest.url?.includes("/auth/change-password") &&
+      (error.response?.data?.message?.toLowerCase().includes("credential") ||
+       error.response?.data?.message?.toLowerCase().includes("incorrect"))
+    ) {
+      throw error;
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
 

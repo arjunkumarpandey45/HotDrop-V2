@@ -167,7 +167,12 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .contains("action=link_required")
                 .contains("provider=google")
                 .contains("email=john@example.com")
-                .contains("token=link-token-google");
+                .doesNotContain("token=");
+
+        assertThat(response.getCookie("oauth2_link_token")).isNotNull();
+        assertThat(response.getCookie("oauth2_link_token").getValue()).isEqualTo("link-token-google");
+        assertThat(response.getCookie("oauth2_link_token").isHttpOnly()).isTrue();
+        assertThat(response.getCookie("oauth2_link_token").getMaxAge()).isEqualTo(300);
 
         verify(authorizationRequestRepository).removeAuthorizationRequestCookies(request, response);
     }
@@ -275,7 +280,12 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .contains("action=link_required")
                 .contains("provider=github")
                 .contains("email=octo@github.com")
-                .contains("token=link-token-github");
+                .doesNotContain("token=");
+
+        assertThat(response.getCookie("oauth2_link_token")).isNotNull();
+        assertThat(response.getCookie("oauth2_link_token").getValue()).isEqualTo("link-token-github");
+        assertThat(response.getCookie("oauth2_link_token").isHttpOnly()).isTrue();
+        assertThat(response.getCookie("oauth2_link_token").getMaxAge()).isEqualTo(300);
 
         verify(authorizationRequestRepository).removeAuthorizationRequestCookies(request, response);
     }

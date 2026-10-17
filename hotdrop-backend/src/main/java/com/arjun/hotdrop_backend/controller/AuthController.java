@@ -18,6 +18,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -171,5 +173,31 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
                 .header(HttpHeaders.SET_COOKIE, clearAccessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefreshCookie.toString())
                 .body("Logged out successfully");
+    }
+
+    @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
+    @PostMapping("/set-password")
+    public ResponseEntity<Map<String, String>> setPassword(
+            @Valid @RequestBody SetPasswordRequestDto requestDto,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        log.info("Setting password for user: {}", userDetails.getUsername());
+        authService.setPassword(userDetails.getUsername(), requestDto);
+        return ResponseEntity.ok(Map.of("message", "Password set successfully."));
+    }
+
+    @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @Valid @RequestBody ChangePasswordRequestDto requestDto,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        log.info("Changing password for user: {}", userDetails.getUsername());
+        authService.changePassword(userDetails.getUsername(), requestDto);
+        return ResponseEntity.ok(Map.of("message", "Password changed successfully."));
     }
 }

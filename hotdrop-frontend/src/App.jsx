@@ -18,6 +18,7 @@ import AllPost from './pages/feed/AllPost';
 import SearchPage from './pages/search/SearchPage';
 import NotFoundPage from './pages/error/NotFoundPage';
 import DeveloperAnalytics from './pages/dashboard/DeveloperAnalytics';
+import AccountSettings from './pages/settings/AccountSettings';
 import { useAuthStore, useUIStore } from './store/useAuthStore';
 import { Slide, ToastContainer } from 'react-toastify';
 
@@ -42,7 +43,11 @@ function AppLayout() {
         (user.username && location.pathname === `/user/userprofile/${user.username}`)
       )
     );
-  const showBottomNav = location.pathname === '/' || isMyProfile;
+  const showBottomNav =
+    location.pathname === '/' ||
+    isMyProfile ||
+    location.pathname === '/settings' ||
+    location.pathname === '/account-settings';
 
   useEffect(() => {
     checkAuth();
@@ -83,6 +88,14 @@ function App() {
         {
           path: '/developer/dashboard',
           element: <DeveloperAnalytics />,
+        },
+        {
+          path: '/settings',
+          element: <AccountSettings />,
+        },
+        {
+          path: '/account-settings',
+          element: <AccountSettings />,
         },
         {
           path: '/signup',

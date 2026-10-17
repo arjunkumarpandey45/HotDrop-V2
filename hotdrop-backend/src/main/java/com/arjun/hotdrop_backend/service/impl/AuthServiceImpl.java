@@ -348,8 +348,47 @@ private final RefreshTokenService refreshTokenService;
         log.info("User logged out successfully.");
     }
 
+    @Transactional
+    @Override
+    public void setPassword(String hotdropId, SetPasswordRequestDto request) {
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with hotdropId: " + hotdropId));
 
+        if (user.getPassword() != null && !user.getPassword().isBlank()) {
+            throw new IllegalStateException("Password is already set. Please use change password instead.");
+        }
 
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new IllegalArgumentException("New password and confirm password do not match.");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepo.save(user);
+        log.info("Password set successfully for user: {}", hotdropId);
+    }
+
+    @Transactional
+    @Override
+    public void changePassword(String hotdropId, ChangePasswordRequestDto request) {
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with hotdropId: " + hotdropId));
+
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
+            throw new IllegalStateException("No password currently set. Please use set password instead.");
+        }
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new BadCredentialsException("Current password is incorrect.");
+        }
+
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new IllegalArgumentException("New password and confirm password do not match.");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepo.save(user);
+        log.info("Password changed successfully for user: {}", hotdropId);
+    }
 }
 
 

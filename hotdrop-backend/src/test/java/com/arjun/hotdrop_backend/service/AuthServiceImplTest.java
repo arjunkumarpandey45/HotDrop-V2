@@ -523,6 +523,41 @@ class AuthServiceImplTest {
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessageContaining("Invalid Hotdrop ID/Email or password.");
         }
+
+        @Test
+        @DisplayName("Should throw BadCredentialsException when OAuth-only account with null password attempts password login")
+        void login_OAuthOnlyAccountWithNullPassword_ThrowsBadCredentialsException() {
+            sampleUser.setPassword(null);
+            LoginRequestDto request = new LoginRequestDto();
+            request.setHotdropIdOrEmail(sampleUser.getHotdropId());
+            request.setPassword("anyPassword123");
+
+            when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessageContaining("This account uses social login (Google/GitHub). Please sign in with your social provider.");
+
+            verify(authenticationManager, never()).authenticate(any());
+        }
+
+        @Test
+        @DisplayName("Should throw BadCredentialsException when OAuth-only account with blank password attempts password login")
+        void login_OAuthOnlyAccountWithBlankPassword_ThrowsBadCredentialsException() {
+            sampleUser.setPassword("   ");
+            LoginRequestDto request = new LoginRequestDto();
+            request.setHotdropIdOrEmail(sampleUser.getEmail());
+            request.setPassword("anyPassword123");
+
+            when(userRepo.findByHotdropId(sampleUser.getEmail())).thenReturn(Optional.empty());
+            when(userRepo.findByEmail(sampleUser.getEmail())).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessageContaining("This account uses social login (Google/GitHub). Please sign in with your social provider.");
+
+            verify(authenticationManager, never()).authenticate(any());
+        }
     }
     // 5. FORGOT PASSWORD TESTS (3 Scenarios)
     @Nested
@@ -754,6 +789,219 @@ class AuthServiceImplTest {
 
             verifyNoInteractions(tokenBlacklistService);
             verifyNoInteractions(refreshTokenRepo);
+        }
+    }
+
+    @Nested
+    @DisplayName("Set Password Tests")
+    class SetPasswordTests {
+
+        @Test
+        @DisplayName("Should set password successfully when user has no password")
+        void setPassword_Success() {
+            User oauthUser = User.builder()
+                    .hotdropId("oauth_user")
+                    .email("oauth@example.com")
+                    .password(null)
+                    .build();
+
+            when(userRepo.findByHotdropId("oauth_user")).thenReturn(Optional.of(oauthUser));
+            when(passwordEncoder.encode("NewSecret123")).thenReturn("encodedSecretHash");
+
+            SetPasswordRequestDto request = SetPasswordRequestDto.builder()
+                    .newPassword("NewSecret123")
+                    .confirmPassword("NewSecret123")
+                    .build();
+
+            authService.setPassword("oauth_user", request);
+
+            assertThat(oauthUser.getPassword()).isEqualTo("encodedSecretHash");
+            verify(userRepo).save(oauthUser);
+        }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException when user does not exist")
+        void setPassword_UserNotFound_ThrowsException() {
+            when(userRepo.findByHotdropId("unknown_user")).thenReturn(Optional.empty());
+
+            SetPasswordRequestDto request = SetPasswordRequestDto.builder()
+                    .newPassword("NewSecret123")
+                    .confirmPassword("NewSecret123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.setPassword("unknown_user", request))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("User not found with hotdropId: unknown_user");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalStateException when password is already set")
+        void setPassword_AlreadySet_ThrowsException() {
+            User existingPasswordUser = User.builder()
+                    .hotdropId("pwd_user")
+                    .email("pwd@example.com")
+                    .password("existingHash")
+                    .build();
+
+            when(userRepo.findByHotdropId("pwd_user")).thenReturn(Optional.of(existingPasswordUser));
+
+            SetPasswordRequestDto request = SetPasswordRequestDto.builder()
+                    .newPassword("NewSecret123")
+                    .confirmPassword("NewSecret123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.setPassword("pwd_user", request))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Password is already set. Please use change password instead.");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when passwords do not match")
+        void setPassword_PasswordsMismatch_ThrowsException() {
+            User oauthUser = User.builder()
+                    .hotdropId("oauth_user")
+                    .email("oauth@example.com")
+                    .password(null)
+                    .build();
+
+            when(userRepo.findByHotdropId("oauth_user")).thenReturn(Optional.of(oauthUser));
+
+            SetPasswordRequestDto request = SetPasswordRequestDto.builder()
+                    .newPassword("NewSecret123")
+                    .confirmPassword("DifferentSecret123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.setPassword("oauth_user", request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("New password and confirm password do not match.");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Change Password Tests")
+    class ChangePasswordTests {
+
+        @Test
+        @DisplayName("Should change password successfully when current password matches")
+        void changePassword_Success() {
+            User user = User.builder()
+                    .hotdropId("existing_user")
+                    .email("user@example.com")
+                    .password("oldEncodedHash")
+                    .build();
+
+            when(userRepo.findByHotdropId("existing_user")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("CurrentPassword123", "oldEncodedHash")).thenReturn(true);
+            when(passwordEncoder.encode("NewPassword123")).thenReturn("newEncodedHash");
+
+            ChangePasswordRequestDto request = ChangePasswordRequestDto.builder()
+                    .currentPassword("CurrentPassword123")
+                    .newPassword("NewPassword123")
+                    .confirmPassword("NewPassword123")
+                    .build();
+
+            authService.changePassword("existing_user", request);
+
+            assertThat(user.getPassword()).isEqualTo("newEncodedHash");
+            verify(userRepo).save(user);
+        }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException when user does not exist")
+        void changePassword_UserNotFound_ThrowsException() {
+            when(userRepo.findByHotdropId("unknown_user")).thenReturn(Optional.empty());
+
+            ChangePasswordRequestDto request = ChangePasswordRequestDto.builder()
+                    .currentPassword("CurrentPassword123")
+                    .newPassword("NewPassword123")
+                    .confirmPassword("NewPassword123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.changePassword("unknown_user", request))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("User not found with hotdropId: unknown_user");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalStateException when user has no password set")
+        void changePassword_NoPasswordSet_ThrowsException() {
+            User oauthUser = User.builder()
+                    .hotdropId("oauth_user")
+                    .email("oauth@example.com")
+                    .password(null)
+                    .build();
+
+            when(userRepo.findByHotdropId("oauth_user")).thenReturn(Optional.of(oauthUser));
+
+            ChangePasswordRequestDto request = ChangePasswordRequestDto.builder()
+                    .currentPassword("AnyPassword123")
+                    .newPassword("NewPassword123")
+                    .confirmPassword("NewPassword123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.changePassword("oauth_user", request))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("No password currently set. Please use set password instead.");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("Should throw BadCredentialsException when current password is incorrect")
+        void changePassword_IncorrectCurrentPassword_ThrowsException() {
+            User user = User.builder()
+                    .hotdropId("existing_user")
+                    .email("user@example.com")
+                    .password("oldEncodedHash")
+                    .build();
+
+            when(userRepo.findByHotdropId("existing_user")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("WrongPassword123", "oldEncodedHash")).thenReturn(false);
+
+            ChangePasswordRequestDto request = ChangePasswordRequestDto.builder()
+                    .currentPassword("WrongPassword123")
+                    .newPassword("NewPassword123")
+                    .confirmPassword("NewPassword123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.changePassword("existing_user", request))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessageContaining("Current password is incorrect.");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when new and confirm passwords do not match")
+        void changePassword_PasswordsMismatch_ThrowsException() {
+            User user = User.builder()
+                    .hotdropId("existing_user")
+                    .email("user@example.com")
+                    .password("oldEncodedHash")
+                    .build();
+
+            when(userRepo.findByHotdropId("existing_user")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("CurrentPassword123", "oldEncodedHash")).thenReturn(true);
+
+            ChangePasswordRequestDto request = ChangePasswordRequestDto.builder()
+                    .currentPassword("CurrentPassword123")
+                    .newPassword("NewPassword123")
+                    .confirmPassword("DifferentPassword123")
+                    .build();
+
+            assertThatThrownBy(() -> authService.changePassword("existing_user", request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("New password and confirm password do not match.");
+
+            verify(userRepo, never()).save(any(User.class));
         }
     }
 }

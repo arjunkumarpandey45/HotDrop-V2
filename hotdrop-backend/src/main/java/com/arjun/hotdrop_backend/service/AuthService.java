@@ -12,4 +12,6 @@ public interface AuthService {
     void resetPasswordWithOtp(ResetPasswordDto request);
     void logout(String accessToken, String refreshToken);
 
+    void setPassword(String hotdropId, SetPasswordRequestDto request);
+    void changePassword(String hotdropId, ChangePasswordRequestDto request);
 }
