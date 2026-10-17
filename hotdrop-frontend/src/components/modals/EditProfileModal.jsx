@@ -140,6 +140,10 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
       }
     }
 
+    if (formData.bio && formData.bio.length > 250) {
+      newErrors.bio = "Bio cannot exceed 250 characters";
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -333,12 +337,13 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
               </div>
             </div>
 
-            <Field icon={<AlignLeft size={13} />} label="Biography">
+            <Field icon={<AlignLeft size={13} />} label="Biography" error={errors.bio}>
               <textarea
                 name="bio"
                 placeholder="Tell the community about yourself..."
                 value={formData.bio}
                 onChange={handleChange}
+                maxLength={250}
                 className={`${getInputClasses("bio")} h-28 resize-none leading-relaxed`}
               />
             </Field>

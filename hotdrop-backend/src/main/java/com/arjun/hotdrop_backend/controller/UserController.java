@@ -1,11 +1,14 @@
 package com.arjun.hotdrop_backend.controller;
 
-
 import com.arjun.hotdrop_backend.annotation.RateLimited;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.service.UserService;
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 import com.arjun.hotdrop_backend.utils.ResponseHandler;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -14,8 +17,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.beans.PropertyEditorSupport;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,10 +30,23 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
+@Tag(name = "User Management", description = "Endpoints for user profile, followings, and settings")
 public class UserController {
    private final UserService userService;
+
+   @InitBinder
+   public void initBinder(WebDataBinder binder) {
+      binder.registerCustomEditor(MultipartFile.class, new PropertyEditorSupport() {
+         @Override
+         public void setAsText(String text) {
+            setValue(null);
+         }
+      });
+   }
+
    @RateLimited(capacity = 30, refillTokens = 30, refillDurationSeconds = 60)
    @GetMapping("/search/{hotdropId}")
+   @Operation(summary = "Search user profile by HotDrop ID")
    public ResponseEntity<ApiResponse<UserResponseOnSearchDto>> searchUserProfile(
            @PathVariable String hotdropId,
            @AuthenticationPrincipal UserDetails userDetails) {
@@ -46,6 +65,7 @@ public class UserController {
 
    @PostMapping("/follow")
    @RateLimited(capacity = 20, refillTokens = 20, refillDurationSeconds = 60)
+   @Operation(summary = "Toggle follow/unfollow for a user")
    public ResponseEntity<ApiResponse<FollowResponseDto>> toggleFollow(
            @RequestBody Map<String, String> requestBody,
            @AuthenticationPrincipal UserDetails userDetails) {
@@ -70,6 +90,7 @@ public class UserController {
    }
 
    @GetMapping("/{userId}/get-all-followers")
+   @Operation(summary = "Get paginated followers for a user")
    public ResponseEntity<ApiResponse<PagedResponse<FollowerUserDto>>> getFollowers(
            @PathVariable UUID userId,
            @RequestParam(defaultValue = "0") int page,
@@ -88,12 +109,48 @@ public class UserController {
               followers
       );
    }
+
+   @Operation(
+           summary = "Update current user profile",
+           description = "Updates the authenticated user's profile details. Bio and other text updates do not require uploading a profile picture."
+   )
    @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
-   @PutMapping(value = "/update-profile/{userIdFromParams}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-   public ResponseEntity<ApiResponse<UserResponseDto>> updateProfile(
-           @PathVariable UUID userIdFromParams,
-           @ModelAttribute ProfileUpdateRequestDto requestDto,
+   @PutMapping(
+           value = {"/update-profile"},
+           consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+   )
+   public ResponseEntity<ApiResponse<UserResponseDto>> updateCurrentUserProfile(
+           @Valid @ModelAttribute ProfileUpdateRequestDto requestDto,
            @AuthenticationPrincipal UserDetails userDetails) {
+      return processProfileUpdate(null, requestDto, userDetails);
+   }
+
+   @Operation(
+           summary = "Update profile by user ID",
+           description = "Updates user profile by ID. The provided ID must match the authenticated user's ID."
+   )
+   @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
+   @PutMapping(
+           value = "/update-profile/{userIdFromParams}",
+           consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+   )
+   public ResponseEntity<ApiResponse<UserResponseDto>> updateProfileWithId(
+           @Parameter(description = "User ID (must match the authenticated user)", required = true)
+           @PathVariable UUID userIdFromParams,
+           @Valid @ModelAttribute ProfileUpdateRequestDto requestDto,
+           @AuthenticationPrincipal UserDetails userDetails) {
+      return processProfileUpdate(userIdFromParams, requestDto, userDetails);
+   }
+
+   private ResponseEntity<ApiResponse<UserResponseDto>> processProfileUpdate(
+           UUID userIdFromParams,
+           ProfileUpdateRequestDto requestDto,
+           UserDetails userDetails) {
+      if (userDetails == null) {
+         log.warn("Cannot update profile: user is not authenticated or token missing.");
+         return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
+      }
+
       String currentHotdropId = userDetails.getUsername();
       log.info("Updating profile for user ID: {} by: {}", userIdFromParams, MaskUtils.maskIdentifier(currentHotdropId));
 
@@ -112,6 +169,7 @@ public class UserController {
    }
 
    @GetMapping("/me")
+   @Operation(summary = "Get current authenticated user profile")
    public ResponseEntity<ApiResponse<MeResponseDto>> getMe(Authentication authentication) {
       if (authentication == null || !authentication.isAuthenticated()) {
          log.warn("Cannot load profile: user is not logged in or token missing.");
@@ -127,7 +185,8 @@ public class UserController {
       return ResponseHandler.generateResponse(HttpStatus.OK, "User found successfully", response);
    }
 
-      @GetMapping("/{userId}/get-all-following")
+   @GetMapping("/{userId}/get-all-following")
+   @Operation(summary = "Get paginated following list for a user")
    public ResponseEntity<ApiResponse<PagedResponse<FollowerUserDto>>> getFollowing(
            @PathVariable UUID userId,
            @AuthenticationPrincipal UserDetails userDetails,
@@ -143,8 +202,10 @@ public class UserController {
               followingList
       );
    }
+
    @RateLimited(capacity = 45, refillTokens = 45, refillDurationSeconds = 60)
    @GetMapping("/suggestions/{query}")
+   @Operation(summary = "Search user suggestions")
    public ResponseEntity<ApiResponse<List<PostResponseDto.UserSummaryDto>>> searchUsersSuggestions(@PathVariable String query) {
       log.info("Searching users matching: '{}'", query);
       List<PostResponseDto.UserSummaryDto> suggestions = userService.searchTop5Users(query);
@@ -157,4 +218,3 @@ public class UserController {
       );
    }
 }
-

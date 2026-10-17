@@ -210,9 +210,19 @@ public class UserServiceImpl implements UserService {
         log.info("Updating profile for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
 
         String hotdropId = requestDto.getHotdropId();
-        if (hotdropId != null && !hotdropId.matches("^[a-zA-Z0-9]+$")) {
+        if (hotdropId != null && !hotdropId.isBlank() && !hotdropId.matches("^[a-zA-Z0-9]+$")) {
             log.warn("Hotdrop ID contains invalid characters: {}", MaskUtils.maskIdentifier(hotdropId));
             throw new IllegalArgumentException("Hotdrop ID can only contain letters and numbers");
+        }
+        if (requestDto.getBio() != null && requestDto.getBio().trim().length() > 250) {
+            log.warn("Bio exceeds 250 characters limit for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
+            throw new IllegalArgumentException("Bio cannot exceed 250 characters");
+        }
+        if (requestDto.getFirstName() != null && requestDto.getFirstName().trim().length() > 50) {
+            throw new IllegalArgumentException("First name cannot exceed 50 characters");
+        }
+        if (requestDto.getLastName() != null && requestDto.getLastName().trim().length() > 50) {
+            throw new IllegalArgumentException("Last name cannot exceed 50 characters");
         }
         User currentUser = userRepo.findByHotdropId(currentHotdropId)
                 .orElseThrow(() -> {
@@ -285,8 +295,8 @@ public class UserServiceImpl implements UserService {
         }
 
         if (requestDto.getBio() != null) currentUser.setBio(requestDto.getBio().trim());
-        if (requestDto.getFirstName() != null) currentUser.setFirstName(requestDto.getFirstName().trim());
-        if (requestDto.getLastName() != null) currentUser.setLastName(requestDto.getLastName().trim());
+        if (requestDto.getFirstName() != null && !requestDto.getFirstName().isBlank()) currentUser.setFirstName(requestDto.getFirstName().trim());
+        if (requestDto.getLastName() != null && !requestDto.getLastName().isBlank()) currentUser.setLastName(requestDto.getLastName().trim());
         if (requestDto.getGithubUrl() != null) currentUser.setGithubUrl(requestDto.getGithubUrl().trim());
         if (requestDto.getLinkedinUrl() != null) currentUser.setLinkedinUrl(requestDto.getLinkedinUrl().trim());
         if (requestDto.getLeetcodeUrl() != null) currentUser.setLeetcodeUrl(requestDto.getLeetcodeUrl().trim());

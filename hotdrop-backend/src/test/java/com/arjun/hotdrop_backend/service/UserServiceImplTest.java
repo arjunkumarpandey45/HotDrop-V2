@@ -323,6 +323,53 @@ class UserServiceImplTest {
         }
 
         @Test
+        @DisplayName("Should update profile successfully when userIdFromParams is null (authenticated user profile)")
+        void updateProfileDetails_NullUserIdParam_Success() {
+            ProfileUpdateRequestDto request = new ProfileUpdateRequestDto();
+            request.setBio("Updated via /update-profile without ID param");
+
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+            when(userRepo.saveAndFlush(sampleUser)).thenReturn(sampleUser);
+            when(postRepo.countByUser(sampleUser)).thenReturn(2);
+            when(followRepo.countByFollowing(sampleUser)).thenReturn(5);
+            when(followRepo.countByFollower(sampleUser)).thenReturn(3);
+
+            UserResponseDto mockResponseDto = new UserResponseDto();
+            when(userMapper.toResponseDto(sampleUser, 2, 5, 3)).thenReturn(mockResponseDto);
+
+            UserResponseDto result = userService.updateProfileDetails(null, "current_dev", request);
+
+            assertThat(result).isNotNull();
+            assertThat(sampleUser.getBio()).isEqualTo("Updated via /update-profile without ID param");
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when bio exceeds 250 characters")
+        void updateProfileDetails_BioTooLong_ThrowsException() {
+            ProfileUpdateRequestDto request = new ProfileUpdateRequestDto();
+            request.setBio("a".repeat(251));
+
+            assertThatThrownBy(() -> userService.updateProfileDetails(sampleUserId, "current_dev", request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Bio cannot exceed 250 characters");
+
+            verifyNoInteractions(userRepo);
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when first name exceeds 50 characters")
+        void updateProfileDetails_FirstNameTooLong_ThrowsException() {
+            ProfileUpdateRequestDto request = new ProfileUpdateRequestDto();
+            request.setFirstName("a".repeat(51));
+
+            assertThatThrownBy(() -> userService.updateProfileDetails(sampleUserId, "current_dev", request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("First name cannot exceed 50 characters");
+
+            verifyNoInteractions(userRepo);
+        }
+
+        @Test
         @DisplayName("Should throw IllegalArgumentException when hotdropId contains invalid characters")
         void updateProfileDetails_InvalidHotdropId_ThrowsException() {
             ProfileUpdateRequestDto request = new ProfileUpdateRequestDto();

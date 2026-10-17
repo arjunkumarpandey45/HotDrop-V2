@@ -75,6 +75,7 @@ function EditUserProfile() {
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
   const setUser = useAuthStore((state) => state.setUser);
+  const checkAuth = useAuthStore((state) => state.checkAuth);
 
   const [searchedUser, setSearchedUser] = useState(null);
   const [fetchingUser, setFetchingUser] = useState(false);
@@ -147,6 +148,8 @@ function EditUserProfile() {
           .catch((postsErr) => {
             console.warn("Failed to fetch my paginated posts:", postsErr);
           });
+      } else if (isLoggedIn && typeof checkAuth === "function") {
+        checkAuth();
       }
       return;
     }
@@ -460,8 +463,9 @@ function EditUserProfile() {
         }
       }
 
+      const endpoint = userId ? `/users/update-profile/${userId}` : "/users/update-profile";
       const res = await axios.put(
-        `/users/update-profile/${userId}`,
+        endpoint,
         formDataFromModal,
         {
           headers: { "Content-Type": "multipart/form-data" },
