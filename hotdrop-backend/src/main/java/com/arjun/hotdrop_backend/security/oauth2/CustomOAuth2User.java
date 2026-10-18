@@ -44,6 +44,16 @@ public class CustomOAuth2User implements OAuth2User, Serializable {
         return new CustomOAuth2User(oAuth2UserInfo, existingUser, OAuthFlowStatus.LINK_REQUIRED, List.of(new SimpleGrantedAuthority("ROLE_USER")));
     }
 
+    public static CustomOAuth2User linkSuccess(OAuth2UserInfo oAuth2UserInfo, User user) {
+        Collection<? extends GrantedAuthority> auths = user != null && user.getRoles() != null
+                ? user.getRoles().stream()
+                .map(r -> new SimpleGrantedAuthority("ROLE_" + r.getRoleName().name()))
+                .collect(Collectors.toList())
+                : List.of(new SimpleGrantedAuthority("ROLE_USER"));
+
+        return new CustomOAuth2User(oAuth2UserInfo, user, OAuthFlowStatus.LINK_SUCCESS, auths);
+    }
+
     @Override
     public Map<String, Object> getAttributes() {
         return attributes;

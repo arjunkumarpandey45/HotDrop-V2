@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Loader2, MailX, Sparkles, TriangleAlert } from "lucide-react";
 import API from "../../api/Api";
@@ -10,54 +10,58 @@ export default function VerifyLink() {
 
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState("Verifying your email link...");
+  const requestSentRef = useRef(false);
 
   useEffect(() => {
-    let mounted = true;
+    if (!token) {
+      setStatus("error");
+      setMessage("Verification token is missing.");
+      return;
+    }
+
+    if (requestSentRef.current) return;
+    requestSentRef.current = true;
+
     let redirectTimer;
 
     const verifyToken = async () => {
-      if (!token) {
-        if (!mounted) return;
-        setStatus("error");
-        setMessage("Verification token is missing.");
-        return;
-      }
-
       try {
         const res = await API.get(`/auth/verify-email?token=${encodeURIComponent(token)}`);
-        if (!mounted) return;
-
         setStatus("success");
-        setMessage(
-          res.data?.message || "Email verified successfully. Redirecting to login..."
-        );
+        const successMsg =
+          typeof res.data === "string"
+            ? res.data
+            : res.data?.message || "Email verified successfully! Redirecting to login...";
+        setMessage(successMsg);
 
         redirectTimer = setTimeout(() => {
           navigate("/login", { replace: true });
-        }, 900);
+        }, 1200);
       } catch (error) {
-        if (!mounted) return;
-        setStatus("error");
-        setMessage(
+        const errorMsg =
           error.response?.data?.message ||
-            error.response?.data?.error ||
-            "Verification failed. The link may be expired or invalid."
-        );
+          error.response?.data?.error ||
+          (typeof error.response?.data === "string" ? error.response.data : "") ||
+          "Verification failed. The link may be expired or invalid.";
+
+        // If the email is already verified in backend, treat as success!
+        if (errorMsg.toLowerCase().includes("already verified")) {
+          setStatus("success");
+          setMessage("Email is already verified! Redirecting to login...");
+          redirectTimer = setTimeout(() => {
+            navigate("/login", { replace: true });
+          }, 1200);
+          return;
+        }
+
+        setStatus("error");
+        setMessage(errorMsg);
       }
     };
 
-    verifyToken().catch((error) => {
-      if (!mounted) return;
-      setStatus("error");
-      setMessage(
-        error.response?.data?.message ||
-          error.response?.data?.error ||
-          "Verification failed. The link may be expired or invalid."
-      );
-    });
+    verifyToken();
 
     return () => {
-      mounted = false;
       if (redirectTimer) {
         clearTimeout(redirectTimer);
       }

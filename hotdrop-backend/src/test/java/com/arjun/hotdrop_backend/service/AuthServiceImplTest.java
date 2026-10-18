@@ -334,8 +334,6 @@ class AuthServiceImplTest {
         @DisplayName("Should return early message without saving or blacklisting if user is already verified")
         void verifyEmail_AlreadyVerifiedUser_ReturnsMessageEarly() {
             sampleUser.setEmailVerified(true);
-            when(jwtService.validateEmailToken("valid_token")).thenReturn(true);
-            when(tokenBlacklistService.isTokenBlacklisted("valid_token")).thenReturn(false);
             when(jwtService.getEmailFromToken("valid_token")).thenReturn("test@hotdrop.io");
             when(userRepo.findByEmail("test@hotdrop.io")).thenReturn(Optional.of(sampleUser));
 

@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main", "master", "**" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  backend-test:
+    name: Backend Tests & SSRF Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Run SSRF and Backend Tests
+        working-directory: hotdrop-backend
+        run: ./mvnw test -Dtest="IpAddressClassifierTest,DnsRebindingRegressionTest,SafeOutboundHttpLimitsTest,SafeOutboundHttpServiceTest,SafeOutboundHttpServiceImplWiringTest,UrlSecurityValidatorTest,SsrfIntegrationTest,PostServiceImplTest,PostAsyncServiceImplTest,TechStackDetectorServiceImplTest,LinkTrackingSchedulerTest"

@@ -3,6 +3,7 @@ package com.arjun.hotdrop_backend.service.impl;
 import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -52,13 +53,22 @@ public class JwtServiceImpl implements JwtService {
         return claims.getSubject();
     }
 
+    @Override
     public String getEmailFromToken(String token) {
         log.info("Getting email from token.");
-        Claims claims = extractAllClaims(token);
-        if (!PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
-            throw new JwtException("Token is not an email verification token");
+        try {
+            Claims claims = extractAllClaims(token);
+            if (!PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
+                throw new JwtException("Token is not an email verification token");
+            }
+            return claims.getSubject();
+        } catch (ExpiredJwtException e) {
+            Claims claims = e.getClaims();
+            if (claims != null && PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
+                return claims.getSubject();
+            }
+            throw e;
         }
-        return claims.getSubject();
     }
 
     public String generateEmailVerificationToken(String email) {

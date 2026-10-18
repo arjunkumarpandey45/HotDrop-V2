@@ -12,9 +12,15 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -36,7 +42,7 @@ public class CustomOidcUserService extends OidcUserService {
             processGoogleAttributes(attributes);
         }
 
-        AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase());
+        AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase(Locale.ROOT));
         OAuth2UserInfo userInfo = OAuth2UserInfoFactory.getOAuth2UserInfo(registrationId, attributes);
 
         if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
@@ -46,9 +52,23 @@ public class CustomOidcUserService extends OidcUserService {
             );
         }
 
-        CustomOAuth2User customOAuth2User = oAuth2AccountService.processOAuth2User(userInfo, provider);
+        String state = resolveStateFromCurrentRequest();
+        UUID linkingUserId = oAuth2AccountService.resolveLinkingUserId(state);
+
+        CustomOAuth2User customOAuth2User = (linkingUserId != null)
+                ? oAuth2AccountService.processOAuth2User(userInfo, provider, linkingUserId)
+                : oAuth2AccountService.processOAuth2User(userInfo, provider);
 
         return new CustomOidcUser(customOAuth2User, oidcUser.getIdToken(), oidcUser.getUserInfo());
+    }
+
+    private String resolveStateFromCurrentRequest() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            HttpServletRequest request = servletAttrs.getRequest();
+            return request.getParameter("state");
+        }
+        return null;
     }
 
     private void processGoogleAttributes(Map<String, Object> attributes) {

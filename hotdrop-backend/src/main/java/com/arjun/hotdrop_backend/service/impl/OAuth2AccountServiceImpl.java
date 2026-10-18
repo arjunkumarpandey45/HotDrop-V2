@@ -29,12 +29,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,10 +47,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
-    private static final String EXCHANGE_CODE_PREFIX = "oauth2:code:";
+    public static final String LINK_INTENT_PREFIX = "oauth2:link_intent:";
+    public static final String LINK_UNAUTHORIZED_PREFIX = "oauth2:link_unauth:";
+
+    public static final String EXCHANGE_CODE_PREFIX = "oauth2:code:";
     private static final Duration EXCHANGE_CODE_TTL = Duration.ofSeconds(60);
 
-    private static final String LINK_TOKEN_PREFIX = "oauth2:link:";
+    public static final String LINK_TOKEN_PREFIX = "oauth2:link:";
     private static final Duration LINK_TOKEN_TTL = Duration.ofMinutes(5);
 
     private final UserOAuthAccountRepo userOAuthAccountRepo;
@@ -63,11 +69,167 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
     @Override
     @Transactional
     public CustomOAuth2User processOAuth2User(OAuth2UserInfo userInfo, AuthProvider provider) {
+        return processOAuth2User(userInfo, provider, null);
+    }
+
+    @Override
+    @Transactional
+    public CustomOAuth2User processOAuth2User(OAuth2UserInfo userInfo, AuthProvider provider, UUID linkingUserId) {
+        if (linkingUserId != null) {
+            log.warn("Account linking rejected: logged-in user {} attempted to link account.", linkingUserId);
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error("linking_prohibited",
+                            "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page.",
+                            null),
+                    "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page."
+            );
+        }
+        return processStandardOAuthUser(userInfo, provider);
+    }
+
+    private CustomOAuth2User processAccountLinking(OAuth2UserInfo userInfo, AuthProvider provider, UUID linkingUserId) {
+        User currentUser = userRepo.findById(linkingUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+
+        if (currentUser.isBanned()) {
+            log.warn("Account link rejected: user {} is banned.", currentUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
+        // Scenario 4: Google email is not verified
+        if (!userInfo.isEmailVerified()) {
+            log.warn("Account link rejected for user {}: Google email is unverified.", currentUser.getHotdropId());
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error("unverified_google_email",
+                            "Your Google email is not verified. Please verify your email with Google.",
+                            null),
+                    "Your Google email is not verified. Please verify your email with Google."
+            );
+        }
+
+        String hotdropEmail = currentUser.getEmail() != null ? currentUser.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+        String googleEmail = userInfo.getEmail() != null ? userInfo.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+
+        // Scenario 2: Emails do not match
+        if (hotdropEmail.isBlank() || googleEmail.isBlank() || !hotdropEmail.equals(googleEmail)) {
+            log.warn("Account link rejected for user {}: email mismatch (HotDrop: {}, Google: {})",
+                    currentUser.getHotdropId(),
+                    MaskUtils.maskEmail(hotdropEmail),
+                    MaskUtils.maskEmail(googleEmail));
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error("email_mismatch",
+                            "You can only link a Google account with the same email address as your HotDrop account. Both email addresses must match to link accounts.",
+                            null),
+                    "Google email (" + googleEmail + ") does not match your HotDrop registered email (" + hotdropEmail + "). Both email addresses must match to link accounts."
+            );
+        }
+
         String providerUserId = userInfo.getId();
-        String email = userInfo.getEmail() != null ? userInfo.getEmail().trim().toLowerCase() : null;
+
+        // Scenario 3 & 5: Check whether Google provider subject ID is already linked
+        Optional<UserOAuthAccount> existingAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
+        if (existingAccountOpt.isPresent()) {
+            UserOAuthAccount existingAccount = existingAccountOpt.get();
+            User linkedUser = existingAccount.getUser();
+
+            if (linkedUser.getId().equals(currentUser.getId())) {
+                log.info("Google identity {} is already linked to current user {}. Graceful idempotent completion.",
+                        providerUserId, currentUser.getHotdropId());
+                return CustomOAuth2User.linkSuccess(userInfo, currentUser);
+            } else {
+                log.warn("Account link rejected: Google identity {} is already linked to another user: {}. Rejecting link for user {}.",
+                        providerUserId, linkedUser.getHotdropId(), currentUser.getHotdropId());
+                throw new OAuth2AuthenticationException(
+                        new OAuth2Error("account_conflict",
+                                "This " + provider.name() + " account is already linked to another HotDrop account.",
+                                null),
+                        "This " + provider.name() + " account is already linked to another HotDrop account."
+                );
+            }
+        }
+
+        // Check if current user already has this provider linked with a different providerUserId
+        Optional<UserOAuthAccount> userExistingProviderOpt = userOAuthAccountRepo.findByUserIdAndProvider(currentUser.getId(), provider);
+        if (userExistingProviderOpt.isPresent()) {
+            UserOAuthAccount userExistingAccount = userExistingProviderOpt.get();
+            if (userExistingAccount.getProviderUserId().equals(providerUserId)) {
+                return CustomOAuth2User.linkSuccess(userInfo, currentUser);
+            } else {
+                log.warn("User {} already has a different {} account linked ({})",
+                        currentUser.getHotdropId(), provider, userExistingAccount.getProviderUserId());
+                throw new OAuth2AuthenticationException(
+                        new OAuth2Error("account_conflict",
+                                "You already have a " + provider.name() + " account linked to this profile.",
+                                null),
+                        "You already have a " + provider.name() + " account linked to this profile."
+                );
+            }
+        }
+
+        // Scenario 1: Emails match & identity unclaimed -> Persist association
+        UserOAuthAccount newAccount = UserOAuthAccount.builder()
+                .user(currentUser)
+                .provider(provider)
+                .providerUserId(providerUserId)
+                .email(googleEmail)
+                .build();
+
+        try {
+            userOAuthAccountRepo.save(newAccount);
+            log.info("Successfully linked {} identity {} to user {}", provider, providerUserId, currentUser.getHotdropId());
+            return CustomOAuth2User.linkSuccess(userInfo, currentUser);
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Concurrent link race detected for provider {} providerUserId {}. Resolving race condition.",
+                    provider, providerUserId);
+            Optional<UserOAuthAccount> resolvedOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
+            if (resolvedOpt.isPresent()) {
+                User resolvedUser = resolvedOpt.get().getUser();
+                if (resolvedUser.getId().equals(currentUser.getId())) {
+                    log.info("Concurrent link race resolved: current user {} successfully owns the link", currentUser.getHotdropId());
+                    return CustomOAuth2User.linkSuccess(userInfo, currentUser);
+                } else {
+                    log.warn("Concurrent link race resolved: another user {} won the race for providerUserId {}",
+                            resolvedUser.getHotdropId(), providerUserId);
+                    throw new OAuth2AuthenticationException(
+                            new OAuth2Error("account_conflict",
+                                    "This " + provider.name() + " account is already linked to another HotDrop account.",
+                                    null),
+                            "This " + provider.name() + " account is already linked to another HotDrop account."
+                    );
+                }
+            }
+            throw e;
+        }
+    }
+
+    private CustomOAuth2User processStandardOAuthUser(OAuth2UserInfo userInfo, AuthProvider provider) {
+        String providerUserId = userInfo.getId();
+        String email = userInfo.getEmail() != null ? userInfo.getEmail().trim().toLowerCase(Locale.ROOT) : null;
 
         log.info("Processing OAuth2 user from provider: {}, providerUserId: {}, email: {}",
                 provider, providerUserId, email != null ? MaskUtils.maskEmail(email) : "null");
+
+        // Rule D: Reject unverified or missing Google emails
+        if (provider == AuthProvider.GOOGLE && (!userInfo.isEmailVerified() || email == null || email.isBlank())) {
+            log.warn("OAuth2 rejected for provider {}: Google email is unverified or missing.", provider);
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error("unverified_google_email",
+                            "Your Google email is not verified. Please verify your email with Google.",
+                            null),
+                    "Your Google email is not verified. Please verify your email with Google."
+            );
+        }
+
+        // Rule D: Reject unverified or missing GitHub emails
+        if (provider == AuthProvider.GITHUB && (!userInfo.isEmailVerified() || email == null || email.isBlank())) {
+            log.warn("OAuth2 rejected for provider {}: GitHub email is unverified or missing.", provider);
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error("unverified_github_email",
+                            "Your GitHub email is not verified. Please verify your email with GitHub.",
+                            null),
+                    "Your GitHub email is not verified. Please verify your email with GitHub."
+            );
+        }
 
         // Case A: UserOAuthAccount exists for (provider, providerUserId)
         Optional<UserOAuthAccount> oauthAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
@@ -165,6 +327,33 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         log.info("Provisioned new user {} with {} OAuth account", savedUser.getHotdropId(), provider);
         return CustomOAuth2User.authenticated(userInfo, savedUser);
+    }
+
+    @Override
+    public UUID resolveLinkingUserId(String state) {
+        if (state == null || state.isBlank()) {
+            return null;
+        }
+
+        if (redisTemplate != null) {
+            String unauthKey = LINK_UNAUTHORIZED_PREFIX + state;
+            String isUnauth = redisTemplate.opsForValue().getAndDelete(unauthKey);
+
+            String intentKey = LINK_INTENT_PREFIX + state;
+            String userIdStr = redisTemplate.opsForValue().getAndDelete(intentKey);
+
+            if ("true".equalsIgnoreCase(isUnauth) || (userIdStr != null && !userIdStr.isBlank())) {
+                log.warn("OAuth linking intent rejected for state {}: logged-in linking is prohibited.", state);
+                throw new OAuth2AuthenticationException(
+                        new OAuth2Error("linking_prohibited",
+                                "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page.",
+                                null),
+                        "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page."
+                );
+            }
+        }
+
+        return null;
     }
 
     @Override
@@ -271,6 +460,30 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new BadCredentialsException("Invalid password. Linking failed.");
         }
 
+        // Rule D: Strict email matching
+        String hotdropEmail = user.getEmail() != null ? user.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+        String providerEmail = linkData.getEmail() != null ? linkData.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+
+        if (hotdropEmail.isBlank() || providerEmail.isBlank() || !hotdropEmail.equals(providerEmail)) {
+            log.warn("Account link rejected for user {}: email mismatch (HotDrop: {}, Provider: {})",
+                    user.getHotdropId(),
+                    MaskUtils.maskEmail(hotdropEmail),
+                    MaskUtils.maskEmail(providerEmail));
+            throw new IllegalStateException(linkData.getProvider().name() + " email (" + providerEmail + ") does not match your HotDrop registered email (" + hotdropEmail + "). Both email addresses must match to link accounts.");
+        }
+
+        // Check if current user already has this provider linked with a different providerUserId
+        Optional<UserOAuthAccount> userExistingProviderOpt = userOAuthAccountRepo.findByUserIdAndProvider(user.getId(), linkData.getProvider());
+        if (userExistingProviderOpt.isPresent()) {
+            UserOAuthAccount userExistingAccount = userExistingProviderOpt.get();
+            if (!userExistingAccount.getProviderUserId().equals(linkData.getProviderUserId())) {
+                log.warn("User {} already has a different {} account linked ({})",
+                        user.getHotdropId(), linkData.getProvider(), userExistingAccount.getProviderUserId());
+                throw new IllegalStateException("You already have a " + linkData.getProvider().name() + " account linked to this profile.");
+            }
+        }
+
+        // Rule E: Ownership protection - check whether provider account belongs to another user
         Optional<UserOAuthAccount> existingLinkOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId());
         if (existingLinkOpt.isPresent()) {
             User linkedUser = existingLinkOpt.get().getUser();
@@ -279,20 +492,23 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                         linkData.getProvider(), linkData.getProviderUserId(), linkedUser.getHotdropId());
                 throw new IllegalStateException("This " + linkData.getProvider() + " account is already linked to another HotDrop user.");
             }
+            log.info("{} identity {} is already linked to user {}. Idempotent completion.",
+                    linkData.getProvider(), linkData.getProviderUserId(), user.getHotdropId());
         } else {
             UserOAuthAccount account = UserOAuthAccount.builder()
                     .user(user)
                     .provider(linkData.getProvider())
                     .providerUserId(linkData.getProviderUserId())
-                    .email(linkData.getEmail())
+                    .email(providerEmail)
                     .build();
             try {
                 userOAuthAccountRepo.save(account);
                 log.info("Successfully linked provider {} to user {}", linkData.getProvider(), user.getHotdropId());
             } catch (DataIntegrityViolationException e) {
                 log.warn("Concurrent link race detected for provider {} and user {}", linkData.getProvider(), user.getHotdropId());
-                if (!userOAuthAccountRepo.existsByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId())) {
-                    throw e;
+                Optional<UserOAuthAccount> resolvedOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId());
+                if (resolvedOpt.isPresent() && !resolvedOpt.get().getUser().getId().equals(user.getId())) {
+                    throw new IllegalStateException("This " + linkData.getProvider() + " account is already linked to another HotDrop user.");
                 }
             }
         }
@@ -313,7 +529,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
     @Override
     @Transactional
-    public void unlinkAccount(String hotdropId, AuthProvider provider) {
+    public void unlinkAccount(String hotdropId, AuthProvider provider, String password) {
         User user = userRepo.findByHotdropId(hotdropId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found."));
 
@@ -325,11 +541,30 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new IllegalStateException("Cannot disconnect your only login method. Please set a password or connect another login method before unlinking " + provider.name() + ".");
         }
 
+        if (hasPassword) {
+            if (password == null || password.isBlank()) {
+                log.warn("Unlink rejected for user {}: password is required to unlink provider {}", user.getHotdropId(), provider);
+                throw new IllegalArgumentException("Password is required to disconnect " + provider.name() + ".");
+            }
+
+            if (!passwordEncoder.matches(password, user.getPassword())) {
+                log.warn("Unlink rejected for user {}: invalid password for disconnecting provider {}", user.getHotdropId(), provider);
+                throw new BadCredentialsException("Invalid password. Disconnection failed.");
+            }
+        }
+
         UserOAuthAccount account = userOAuthAccountRepo.findByUserIdAndProvider(user.getId(), provider)
                 .orElseThrow(() -> new ResourceNotFoundException("No linked account found for provider " + provider));
 
         userOAuthAccountRepo.delete(account);
+        userOAuthAccountRepo.flush();
         log.info("Unlinked provider {} for user {}", provider, user.getHotdropId());
+    }
+
+    @Override
+    @Transactional
+    public void unlinkAccount(String hotdropId, AuthProvider provider) {
+        unlinkAccount(hotdropId, provider, null);
     }
 
     @Override
@@ -361,15 +596,15 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
     private String generateUniqueHotdropId(OAuth2UserInfo userInfo) {
         String candidate = null;
         if (userInfo.getAttributes().containsKey("login")) {
-            candidate = String.valueOf(userInfo.getAttributes().get("login")).trim().toLowerCase();
+            candidate = String.valueOf(userInfo.getAttributes().get("login")).trim().toLowerCase(Locale.ROOT);
         }
 
         if (candidate == null || candidate.isBlank()) {
             String email = userInfo.getEmail();
             if (email != null && email.contains("@")) {
-                candidate = email.substring(0, email.indexOf('@')).trim().toLowerCase();
+                candidate = email.substring(0, email.indexOf('@')).trim().toLowerCase(Locale.ROOT);
             } else if (userInfo.getName() != null && !userInfo.getName().isBlank()) {
-                candidate = userInfo.getName().trim().toLowerCase();
+                candidate = userInfo.getName().trim().toLowerCase(Locale.ROOT);
             } else {
                 candidate = "user";
             }

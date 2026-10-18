@@ -1,4 +1,5 @@
-
+server:
+  forward-headers-strategy: framework
 
 management:
   endpoints:
@@ -106,6 +107,16 @@ app:
     email-verification-expiration-ms: ${EMAIL_TOKEN_EXPIRY}
     refresh-expiration-ms: ${REFRESH_TOKEN_EXPIRATION}
     jwt-expiration-ms: ${JWT_EXPIRY}
+  ssrf:
+    connect-timeout: ${SSRF_CONNECT_TIMEOUT:5s}
+    request-timeout: ${SSRF_REQUEST_TIMEOUT:10s}
+    probe-timeout: ${SSRF_PROBE_TIMEOUT:1500ms}
+    overall-deadline: ${SSRF_OVERALL_DEADLINE:15s}
+    probe-overall-deadline: ${SSRF_PROBE_OVERALL_DEADLINE:2500ms}
+    max-redirects: ${SSRF_MAX_REDIRECTS:5}
+    max-html-body-bytes: ${SSRF_MAX_HTML_BODY_BYTES:2097152}
+    max-probe-body-bytes: ${SSRF_MAX_PROBE_BODY_BYTES:102400}
+    max-drain-bytes: ${SSRF_MAX_DRAIN_BYTES:8192}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME}

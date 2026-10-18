@@ -30,8 +30,20 @@ public class OAuth2AuthenticationFailureHandler extends SimpleUrlAuthenticationF
 
         log.warn("OAuth2 authentication failure: {}", exception.getMessage());
 
+        String errorMessage = "Authentication failed";
+        if (exception instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException oauth2Exception
+                && oauth2Exception.getError() != null
+                && oauth2Exception.getError().getDescription() != null
+                && !oauth2Exception.getError().getDescription().isBlank()) {
+            errorMessage = oauth2Exception.getError().getDescription();
+        } else if (exception.getLocalizedMessage() != null && !exception.getLocalizedMessage().isBlank()) {
+            errorMessage = exception.getLocalizedMessage();
+        } else if (exception.getMessage() != null && !exception.getMessage().isBlank()) {
+            errorMessage = exception.getMessage();
+        }
+
         String targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
-                .queryParam("error", exception.getLocalizedMessage() != null ? exception.getLocalizedMessage() : "Authentication failed")
+                .queryParam("error", errorMessage)
                 .build().toUriString();
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);

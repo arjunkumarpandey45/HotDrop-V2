@@ -54,10 +54,10 @@ function AppLayout() {
   }, []);
 
   return (
-    <div className="relative min-h-screen">
+    <div className="relative min-h-screen w-full overflow-x-hidden">
       {showNavbar && <Navbar />}
 
-      <main className={`${showNavbar ? "pt-16" : ""} ${showBottomNav ? "pb-20 md:pb-0" : ""}`}>
+      <main className={`w-full ${showNavbar ? "pt-16" : ""} ${showBottomNav ? "pb-20 md:pb-0" : ""}`}>
         <Outlet />
       </main>
 

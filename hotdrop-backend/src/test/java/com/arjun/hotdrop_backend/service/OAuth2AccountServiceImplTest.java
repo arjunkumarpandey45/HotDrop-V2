@@ -104,7 +104,8 @@ class OAuth2AccountServiceImplTest {
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(Map.of(
                 "sub", "google-123",
                 "email", "john@example.com",
-                "name", "John Doe"
+                "name", "John Doe",
+                "email_verified", true
         ));
 
         UserOAuthAccount account = UserOAuthAccount.builder()
@@ -129,7 +130,8 @@ class OAuth2AccountServiceImplTest {
         sampleUser.setBanned(true);
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(Map.of(
                 "sub", "google-123",
-                "email", "john@example.com"
+                "email", "john@example.com",
+                "email_verified", true
         ));
         UserOAuthAccount account = UserOAuthAccount.builder()
                 .user(sampleUser)
@@ -151,7 +153,8 @@ class OAuth2AccountServiceImplTest {
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(Map.of(
                 "sub", "google-456",
                 "email", "john@example.com",
-                "name", "John Doe"
+                "name", "John Doe",
+                "email_verified", true
         ));
 
         when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GOOGLE, "google-456"))
@@ -173,7 +176,8 @@ class OAuth2AccountServiceImplTest {
                 "sub", "google-999",
                 "email", "newuser@example.com",
                 "name", "Alice Wonder",
-                "picture", "https://example.com/avatar.png"
+                "picture", "https://example.com/avatar.png",
+                "email_verified", true
         ));
 
         when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GOOGLE, "google-999"))
@@ -210,7 +214,8 @@ class OAuth2AccountServiceImplTest {
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(Map.of(
                 "sub", "google-999",
                 "email", "collide@example.com",
-                "name", "Collide User"
+                "name", "Collide User",
+                "email_verified", true
         ));
 
         when(userOAuthAccountRepo.findByProviderAndProviderUserId(AuthProvider.GOOGLE, "google-999"))
@@ -373,7 +378,7 @@ class OAuth2AccountServiceImplTest {
     }
 
     @Test
-    @DisplayName("Should allow unlinking when user has a password set")
+    @DisplayName("Should allow unlinking when user has a password set and provides valid password")
     void shouldUnlinkWhenUserHasPassword() {
         UserOAuthAccount account = UserOAuthAccount.builder()
                 .user(sampleUser)
@@ -385,10 +390,36 @@ class OAuth2AccountServiceImplTest {
         when(userOAuthAccountRepo.countByUserId(sampleUser.getId())).thenReturn(1L);
         when(userOAuthAccountRepo.findByUserIdAndProvider(sampleUser.getId(), AuthProvider.GOOGLE))
                 .thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("secretPass123", sampleUser.getPassword())).thenReturn(true);
 
-        oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GOOGLE);
+        oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GOOGLE, "secretPass123");
 
         verify(userOAuthAccountRepo).delete(account);
+    }
+
+    @Test
+    @DisplayName("Should reject unlinking when user has password set but provides invalid password")
+    void shouldRejectUnlinking_WhenPasswordIsInvalid() {
+        when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("wrongPass", sampleUser.getPassword())).thenReturn(false);
+
+        assertThatThrownBy(() -> oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GOOGLE, "wrongPass"))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("Invalid password. Disconnection failed.");
+
+        verify(userOAuthAccountRepo, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Should reject unlinking when user has password set but provides blank password")
+    void shouldRejectUnlinking_WhenPasswordIsBlank() {
+        when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
+
+        assertThatThrownBy(() -> oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GOOGLE, ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Password is required to disconnect GOOGLE");
+
+        verify(userOAuthAccountRepo, never()).delete(any());
     }
 
     @Test
@@ -456,10 +487,11 @@ class OAuth2AccountServiceImplTest {
     void shouldThrowResourceNotFound_WhenUnlinkingProviderNotLinked() {
         when(userRepo.findByHotdropId(sampleUser.getHotdropId())).thenReturn(Optional.of(sampleUser));
         when(userOAuthAccountRepo.countByUserId(sampleUser.getId())).thenReturn(1L);
+        when(passwordEncoder.matches("validPass", sampleUser.getPassword())).thenReturn(true);
         when(userOAuthAccountRepo.findByUserIdAndProvider(sampleUser.getId(), AuthProvider.GITHUB))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GITHUB))
+        assertThatThrownBy(() -> oAuth2AccountService.unlinkAccount(sampleUser.getHotdropId(), AuthProvider.GITHUB, "validPass"))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("No linked account found for provider GITHUB");
 
@@ -511,7 +543,8 @@ class OAuth2AccountServiceImplTest {
         Map<String, Object> attributes = Map.of(
                 "sub", "google-race-1",
                 "email", "race@example.com",
-                "name", "Race User"
+                "name", "Race User",
+                "email_verified", true
         );
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(attributes);
 
@@ -543,7 +576,8 @@ class OAuth2AccountServiceImplTest {
         Map<String, Object> attributes = Map.of(
                 "sub", "google-race-2",
                 "email", "race2@example.com",
-                "name", "Race User Two"
+                "name", "Race User Two",
+                "email_verified", true
         );
         OAuth2UserInfo userInfo = new GoogleOAuth2UserInfo(attributes);
 

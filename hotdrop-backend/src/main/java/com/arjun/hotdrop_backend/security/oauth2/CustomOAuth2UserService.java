@@ -19,10 +19,16 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestOperations;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -55,7 +61,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             processGoogleAttributes(attributes);
         }
 
-        AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase());
+        AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase(Locale.ROOT));
         OAuth2UserInfo userInfo = OAuth2UserInfoFactory.getOAuth2UserInfo(registrationId, attributes);
 
         if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
@@ -65,7 +71,22 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             );
         }
 
+        String state = resolveStateFromCurrentRequest();
+        UUID linkingUserId = oAuth2AccountService.resolveLinkingUserId(state);
+
+        if (linkingUserId != null) {
+            return oAuth2AccountService.processOAuth2User(userInfo, provider, linkingUserId);
+        }
         return oAuth2AccountService.processOAuth2User(userInfo, provider);
+    }
+
+    private String resolveStateFromCurrentRequest() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            HttpServletRequest request = servletAttrs.getRequest();
+            return request.getParameter("state");
+        }
+        return null;
     }
 
     private Map<String, Object> processGithubAttributes(OAuth2UserRequest userRequest, Map<String, Object> attributes) {
