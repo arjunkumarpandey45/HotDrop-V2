@@ -362,7 +362,7 @@ const AccountSettings = () => {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 py-6 sm:py-10 px-3 sm:px-6">
+    <div className="relative min-h-screen bg-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
       {/* Background Ambience Glow */}
       <div className="absolute top-0 left-1/4 -z-10 h-96 w-96 rounded-full bg-blue-100/60 blur-[120px] pointer-events-none" />
       <div className="absolute top-1/3 right-10 -z-10 h-80 w-80 rounded-full bg-indigo-100/50 blur-[130px] pointer-events-none" />
@@ -373,50 +373,28 @@ const AccountSettings = () => {
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/90"
+          className="flex items-center gap-3 pb-4 border-b border-slate-200/90"
         >
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate(-1)}
-              className="p-2 -ml-2 rounded-2xl border border-slate-200/80 bg-white/80 hover:bg-white text-slate-600 hover:text-slate-900 shadow-2xs transition-all active:scale-95 cursor-pointer"
-              aria-label="Back"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  Account Settings
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/90">
-                  <Fingerprint className="h-3 w-3" />
-                  Security Hub
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Manage your credentials, password setup, and connected OAuth providers
-              </p>
+          <button
+            onClick={() => navigate(-1)}
+            className="p-2 rounded-2xl border border-slate-200/80 bg-white/80 hover:bg-white text-slate-600 hover:text-slate-900 shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                Account Settings
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/90 shrink-0">
+                <Fingerprint className="h-3 w-3" />
+                Security Hub
+              </span>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-center">
-            <button
-              onClick={() => fetchSummary(true)}
-              disabled={refreshing}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 text-slate-500 ${refreshing ? "animate-spin" : ""}`}
-              />
-              <span>{refreshing ? "Refreshing..." : "Sync"}</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-600 transition-all active:scale-95 cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Log Out</span>
-            </button>
+            <p className="text-xs text-slate-500 font-medium mt-0.5 truncate sm:whitespace-normal">
+              Manage your credentials, password setup, and connected OAuth providers
+            </p>
           </div>
         </motion.div>
 
@@ -453,7 +431,7 @@ const AccountSettings = () => {
           className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/90 backdrop-blur-xl p-5 sm:p-7 shadow-[0_8px_30px_rgba(0,0,0,0.03)]"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="flex items-center gap-4 sm:gap-5">
+            <div className="flex items-center gap-4 sm:gap-5 min-w-0 flex-1">
               <div className="relative h-18 w-18 sm:h-20 sm:w-20 rounded-2xl overflow-hidden border-2 border-slate-100 shadow-md shrink-0 bg-slate-50">
                 <img
                   src={userAvatar}
@@ -467,22 +445,22 @@ const AccountSettings = () => {
                 <span className="absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-white" />
               </div>
 
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
                     @{summary?.hotdropId || user?.hotdropId || user?.username || "user"}
                   </h2>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
                     {user?.role || "Developer"}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-slate-600">
+                <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
                   <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                   <span className="truncate font-medium">
                     {summary?.email || user?.email || "No email linked"}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                     <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                     Verified
                   </span>
@@ -509,7 +487,7 @@ const AccountSettings = () => {
               </div>
             </div>
 
-            <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 pt-4 sm:pt-0 border-slate-100 gap-2">
+            <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 pt-4 sm:pt-0 border-slate-100 gap-3 shrink-0">
               <Link
                 to={`/user/userprofile/${summary?.hotdropId || user?.hotdropId || user?.username}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-xs font-bold text-blue-600 transition-all active:scale-95"
@@ -726,14 +704,14 @@ const AccountSettings = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                   <span className="text-[11px] text-slate-400 font-medium">
                     Must be at least 6 characters long
                   </span>
                   <button
                     type="submit"
                     disabled={isSubmittingSetPass || !setPasswordForm.newPassword || !setPassMatches}
-                    className="flex items-center gap-2 rounded-2xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition-all active:scale-95 cursor-pointer"
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-2xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition-all active:scale-95 cursor-pointer"
                   >
                     {isSubmittingSetPass ? (
                       <>
@@ -925,11 +903,13 @@ const AccountSettings = () => {
                     type="submit"
                     disabled={
                       isSubmittingChangePass ||
-                      !changePasswordForm.currentPassword ||
-                      !changePasswordForm.newPassword ||
+                      !changePasswordForm.currentPassword?.trim() ||
+                      !changePasswordForm.newPassword?.trim() ||
+                      !changePasswordForm.confirmPassword?.trim() ||
+                      changePasswordForm.newPassword.length < 6 ||
                       !changePassMatches
                     }
-                    className="flex items-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-slate-900/10 disabled:opacity-50 transition-all active:scale-95 cursor-pointer"
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-slate-900/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer"
                   >
                     {isSubmittingChangePass ? (
                       <>
@@ -1194,7 +1174,7 @@ const AccountSettings = () => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 transition-all active:scale-95 cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 transition-all active:scale-95 cursor-pointer shrink-0"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Sign Out This Device</span>
