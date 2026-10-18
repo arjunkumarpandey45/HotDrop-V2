@@ -1,16 +1,28 @@
 package com.arjun.hotdrop_backend.error;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.InitBinder;
+import org.springframework.web.multipart.MultipartFile;
+import java.beans.PropertyEditorSupport;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import lombok.RequiredArgsConstructor;
 
@@ -25,17 +37,31 @@ public class GlobalExceptionHandler {
 
     private final ErrorMapper errorMapper;
 
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(MultipartFile.class, new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String text) {
+                setValue(null);
+            }
+        });
+    }
+
     private String getRequestId() {
         String reqId = MDC.get("requestId");
         return (reqId != null && !reqId.isBlank()) ? reqId : null;
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public ResponseEntity<ApiErrorResponseDto> handleValidationExceptions(
-            MethodArgumentNotValidException ex, HttpServletRequest request) {
+            Exception ex, HttpServletRequest request) {
+
+        BindingResult bindingResult = (ex instanceof MethodArgumentNotValidException manve)
+                ? manve.getBindingResult()
+                : ((BindException) ex).getBindingResult();
 
         Map<String, String> errors = new LinkedHashMap<>();
-        for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+        for (FieldError fieldError : bindingResult.getFieldErrors()) {
             errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
 
@@ -117,6 +143,98 @@ public class GlobalExceptionHandler {
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.BAD_REQUEST.value(), HttpStatus.BAD_REQUEST.getReasonPhrase(), ex.getMessage(), request.getRequestURI(), getRequestId());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleNoResourceFoundException(
+            NoResourceFoundException ex, HttpServletRequest request) {
+
+        log.warn("Resource or route not found at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                "The requested resource was not found: " + request.getRequestURI(),
+                request.getRequestURI(),
+                getRequestId()
+        );
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleMethodArgumentTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+
+        log.warn("Invalid method argument type at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        String message = String.format("Parameter '%s' has invalid value: %s", ex.getName(), ex.getValue());
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.BAD_REQUEST.value(),
+                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                message,
+                request.getRequestURI(),
+                getRequestId()
+        );
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleConstraintViolation(
+            ConstraintViolationException ex, HttpServletRequest request) {
+
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+            errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
+        }
+
+        log.warn("Constraint violation at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.BAD_REQUEST.value(),
+                "Validation Failed",
+                "Constraint validation failed.",
+                request.getRequestURI(),
+                getRequestId()
+        );
+        errorResponse.setValidationErrors(errors);
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+
+        log.warn("HTTP method not supported at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.METHOD_NOT_ALLOWED.value(),
+                HttpStatus.METHOD_NOT_ALLOWED.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI(),
+                getRequestId()
+        );
+
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(errorResponse);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+
+        log.warn("Media type not supported at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE.value(),
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI(),
+                getRequestId()
+        );
+
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(errorResponse);
     }
 
     @ExceptionHandler(Exception.class)

@@ -81,6 +81,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private String extractJwtFromCookie(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
+        }
+
         if (request.getCookies() == null) {
             return null;
         }
@@ -104,6 +109,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
+        if (path.startsWith("/auth/set-password") || path.startsWith("/auth/change-password")) {
+            return false;
+        }
         return path.startsWith("/auth/") || path.startsWith("/public/") || path.startsWith("/actuator/");
     }
 }

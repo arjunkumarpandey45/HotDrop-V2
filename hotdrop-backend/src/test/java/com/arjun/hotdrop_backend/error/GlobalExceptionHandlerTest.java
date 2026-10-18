@@ -1,0 +1,135 @@
+package com.arjun.hotdrop_backend.error;
+
+import com.arjun.hotdrop_backend.mapper.ErrorMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.Collections;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class GlobalExceptionHandlerTest {
+
+    private GlobalExceptionHandler exceptionHandler;
+    private MockHttpServletRequest request;
+
+    @BeforeEach
+    void setUp() {
+        ErrorMapper errorMapper = new ErrorMapper();
+        exceptionHandler = new GlobalExceptionHandler(errorMapper);
+        request = new MockHttpServletRequest();
+        request.setRequestURI("/users/update-profile/");
+    }
+
+    @Test
+    @DisplayName("NoResourceFoundException should return 404 NOT_FOUND instead of 500")
+    void handleNoResourceFoundException_Returns404NotFound() {
+        NoResourceFoundException ex = new NoResourceFoundException(HttpMethod.PUT, "users/update-profile");
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleNoResourceFoundException(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(404);
+        assertThat(response.getBody().getError()).isEqualTo("Not Found");
+        assertThat(response.getBody().getPath()).isEqualTo("/users/update-profile/");
+    }
+
+    @Test
+    @DisplayName("BindException should return 400 BAD_REQUEST with validation errors")
+    void handleBindException_Returns400BadRequest() {
+        Object target = new Object();
+        BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(target, "profileUpdateRequestDto");
+        bindingResult.addError(new FieldError("profileUpdateRequestDto", "bio", "Bio cannot exceed 250 characters"));
+        BindException ex = new BindException(bindingResult);
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleValidationExceptions(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(400);
+        assertThat(response.getBody().getError()).isEqualTo("Validation Failed");
+        assertThat(response.getBody().getValidationErrors()).containsEntry("bio", "Bio cannot exceed 250 characters");
+    }
+
+    @Test
+    @DisplayName("MethodArgumentTypeMismatchException should return 400 BAD_REQUEST")
+    void handleMethodArgumentTypeMismatch_Returns400BadRequest() {
+        MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException(
+                "invalid-uuid",
+                java.util.UUID.class,
+                "userIdFromParams",
+                null,
+                null
+        );
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleMethodArgumentTypeMismatch(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(400);
+        assertThat(response.getBody().getMessage()).contains("userIdFromParams");
+    }
+
+    @Test
+    @DisplayName("AccessDeniedException should return 403 FORBIDDEN")
+    void handleAccessDeniedException_Returns403Forbidden() {
+        AccessDeniedException ex = new AccessDeniedException("Access Denied: You are not the owner of this profile");
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleAccessDeniedException(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("HttpRequestMethodNotSupportedException should return 405 METHOD_NOT_ALLOWED")
+    void handleMethodNotSupported_Returns405MethodNotAllowed() {
+        HttpRequestMethodNotSupportedException ex = new HttpRequestMethodNotSupportedException("POST", Collections.singletonList("PUT"));
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleMethodNotSupported(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(405);
+    }
+
+    @Test
+    @DisplayName("HttpMediaTypeNotSupportedException should return 415 UNSUPPORTED_MEDIA_TYPE")
+    void handleMediaTypeNotSupported_Returns415UnsupportedMediaType() {
+        HttpMediaTypeNotSupportedException ex = new HttpMediaTypeNotSupportedException(MediaType.APPLICATION_JSON_VALUE);
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleMediaTypeNotSupported(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(415);
+    }
+
+    @Test
+    @DisplayName("Generic Exception should return 500 INTERNAL_SERVER_ERROR")
+    void handleGlobalException_Returns500InternalServerError() {
+        RuntimeException ex = new RuntimeException("Unexpected internal failure");
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleGlobalException(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(500);
+    }
+}
