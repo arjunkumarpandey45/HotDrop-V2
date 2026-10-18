@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.error.RateLimiterUnavailableException;
 import com.arjun.hotdrop_backend.service.RateLimiterService;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.BucketConfiguration;
@@ -41,27 +42,23 @@ public class RateLimiterServiceImpl implements RateLimiterService {
     @Override
     public boolean tryConsume(String key, int capacity, int refillTokens, int durationSeconds) {
         try {
-        String fullKey = RATE_LIMIT_PREFIX + key;
-        byte[] redisKeyBytes = fullKey.getBytes(StandardCharsets.UTF_8);
+            String fullKey = RATE_LIMIT_PREFIX + key;
+            byte[] redisKeyBytes = fullKey.getBytes(StandardCharsets.UTF_8);
 
-        Supplier<BucketConfiguration> configuration = getConfiguration(capacity, refillTokens, durationSeconds);
-        BucketProxy bucket = proxyManager.builder().build(redisKeyBytes, configuration);
+            Supplier<BucketConfiguration> configuration = getConfiguration(capacity, refillTokens, durationSeconds);
+            BucketProxy bucket = proxyManager.builder().build(redisKeyBytes, configuration);
 
-        boolean consumed = bucket.tryConsume(1);
+            boolean consumed = bucket.tryConsume(1);
 
-        if (!consumed) {
-            log.warn("Rate limit breached in Redis for key: {}. Request blocked.", fullKey);
-        } else {
-            log.debug("Rate limit token consumed from Redis for key: {}", fullKey);
+            if (!consumed) {
+                log.warn("Rate limit breached in Redis for key: {}. Request blocked.", fullKey);
+            } else {
+                log.debug("Rate limit token consumed from Redis for key: {}", fullKey);
+            }
+            return consumed;
+        } catch (Exception e) {
+            log.error("Rate limiter service unavailable for key: {}. Reason: {}", key, e.getMessage());
+            throw new RateLimiterUnavailableException("Rate limiter service is temporarily unavailable", e);
         }
-        return consumed;
-        }
-        catch (Exception e) {
-
-        log.error("Redis rate limiter unavailable. Failing open for key: {}", key, e);
-        return true;
-    }
-
-
     }
 }

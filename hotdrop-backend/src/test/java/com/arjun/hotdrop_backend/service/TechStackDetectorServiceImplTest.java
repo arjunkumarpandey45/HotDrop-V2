@@ -1,29 +1,26 @@
 package com.arjun.hotdrop_backend.service;
 
+import com.arjun.hotdrop_backend.security.ssrf.SafeHttpResponse;
+import com.arjun.hotdrop_backend.security.ssrf.SafeOutboundHttpService;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import com.arjun.hotdrop_backend.service.impl.TechStackDetectorServiceImpl;
 import com.arjun.hotdrop_backend.utils.UserAgentProvider;
-import org.jsoup.Connection;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.io.IOException;
-import java.net.URL;
+import java.net.URI;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -32,6 +29,12 @@ class TechStackDetectorServiceImplTest {
 
     @Mock
     private UserAgentProvider userAgentProvider;
+
+    @Mock
+    private SafeOutboundHttpService safeOutboundHttpService;
+
+    @Mock
+    private UrlSecurityValidator urlSecurityValidator;
 
     @InjectMocks
     private TechStackDetectorServiceImpl techStackDetectorService;
@@ -47,7 +50,21 @@ class TechStackDetectorServiceImplTest {
             assertThat(techStackDetectorService.detectTechStack("")).isEmpty();
             assertThat(techStackDetectorService.detectTechStack("   ")).isEmpty();
 
-            verifyNoInteractions(userAgentProvider);
+            verifyNoInteractions(safeOutboundHttpService);
+            verifyNoInteractions(urlSecurityValidator);
+        }
+
+        @Test
+        @DisplayName("Should return empty set when url is rejected by UrlSecurityValidator")
+        void detectTechStack_ProhibitedUrl_ReturnsEmptySet() {
+            when(urlSecurityValidator.validate("http://127.0.0.1"))
+                    .thenReturn(UrlValidationResult.invalid("Prohibited IPv4 loopback destination"));
+
+            Set<String> tags = techStackDetectorService.detectTechStack("http://127.0.0.1");
+
+            assertThat(tags).isEmpty();
+            verify(urlSecurityValidator).validate("http://127.0.0.1");
+            verifyNoInteractions(safeOutboundHttpService);
         }
     }
 
@@ -57,108 +74,80 @@ class TechStackDetectorServiceImplTest {
 
         @Test
         @DisplayName("Should detect Vercel, Next.js, React, JavaScript, and Tailwind CSS from HTML and headers")
-        void detectTechStack_NextJsVercelTailwind_Success() throws IOException {
-            when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0 Test");
-
-            Connection mockConnection = mock(Connection.class);
-            Connection.Response mockResponse = mock(Connection.Response.class);
-
-            when(mockConnection.userAgent(anyString())).thenReturn(mockConnection);
-            when(mockConnection.timeout(anyInt())).thenReturn(mockConnection);
-            when(mockConnection.followRedirects(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.ignoreHttpErrors(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.ignoreContentType(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.execute()).thenReturn(mockResponse);
-
-            when(mockResponse.statusCode()).thenReturn(200);
-            when(mockResponse.url()).thenReturn(new URL("https://myapp.vercel.app"));
-            when(mockResponse.headers()).thenReturn(Map.of("server", "vercel", "x-vercel-id", "iad1::1234"));
-            when(mockResponse.cookies()).thenReturn(Collections.emptyMap());
+        void detectTechStack_NextJsVercelTailwind_Success() {
+            URI finalUri = URI.create("https://myapp.vercel.app");
+            when(urlSecurityValidator.validate("https://myapp.vercel.app"))
+                    .thenReturn(UrlValidationResult.valid(finalUri, List.of()));
 
             String html = "<html><head><script id='__NEXT_DATA__' type='application/json'>{}</script></head>" +
                     "<body><div class='flex items-center gap-4 bg-white'>Hello Next.js</div></body></html>";
-            Document doc = Jsoup.parse(html);
-            Document probeNotFoundDoc = Jsoup.parse("<html><body>Not Found</body></html>");
-            when(mockResponse.parse()).thenReturn(doc);
 
-            try (MockedStatic<Jsoup> mockedJsoup = mockStatic(Jsoup.class)) {
-                mockedJsoup.when(() -> Jsoup.connect("https://myapp.vercel.app")).thenReturn(mockConnection);
+            SafeHttpResponse mockResponse = new SafeHttpResponse(
+                    200,
+                    Map.of("server", "vercel", "x-vercel-id", "iad1::1234"),
+                    Collections.emptyMap(),
+                    html,
+                    finalUri
+            );
+            when(safeOutboundHttpService.fetchHtmlResponse("https://myapp.vercel.app")).thenReturn(mockResponse);
 
-                // Mock probe call if triggered
-                Connection mockProbeConnection = mock(Connection.class);
-                when(mockProbeConnection.userAgent(anyString())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.timeout(anyInt())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.followRedirects(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.ignoreHttpErrors(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.ignoreContentType(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.get()).thenReturn(probeNotFoundDoc);
+            SafeHttpResponse mockProbeResponse = new SafeHttpResponse(
+                    404,
+                    Collections.emptyMap(),
+                    Collections.emptyMap(),
+                    "<html><body>Not Found</body></html>",
+                    URI.create("https://myapp.vercel.app/__hotdrop_probe_404__")
+            );
+            when(safeOutboundHttpService.fetchProbeResponse("https://myapp.vercel.app/__hotdrop_probe_404__"))
+                    .thenReturn(mockProbeResponse);
 
-                mockedJsoup.when(() -> Jsoup.connect("https://myapp.vercel.app/__hotdrop_probe_404__"))
-                        .thenReturn(mockProbeConnection);
+            Set<String> tags = techStackDetectorService.detectTechStack("myapp.vercel.app");
 
-                Set<String> tags = techStackDetectorService.detectTechStack("myapp.vercel.app");
-
-                assertThat(tags).contains("Vercel", "Next.js", "React", "JavaScript", "HTML", "Tailwind CSS");
-            }
+            assertThat(tags).contains("Vercel", "Next.js", "React", "JavaScript", "HTML", "Tailwind CSS");
         }
 
         @Test
         @DisplayName("Should detect Java and Spring Boot from cookies and probe page")
-        void detectTechStack_SpringBootJava_Success() throws IOException {
-            when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0 Test");
-
-            Connection mockConnection = mock(Connection.class);
-            Connection.Response mockResponse = mock(Connection.Response.class);
-
-            when(mockConnection.userAgent(anyString())).thenReturn(mockConnection);
-            when(mockConnection.timeout(anyInt())).thenReturn(mockConnection);
-            when(mockConnection.followRedirects(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.ignoreHttpErrors(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.ignoreContentType(anyBoolean())).thenReturn(mockConnection);
-            when(mockConnection.execute()).thenReturn(mockResponse);
-
-            when(mockResponse.statusCode()).thenReturn(200);
-            when(mockResponse.url()).thenReturn(new URL("https://springapp.com"));
-            when(mockResponse.headers()).thenReturn(Map.of("server", "tomcat"));
-            when(mockResponse.cookies()).thenReturn(Map.of("jsessionid", "12345ABC"));
+        void detectTechStack_SpringBootJava_Success() {
+            URI finalUri = URI.create("https://springapp.com");
+            when(urlSecurityValidator.validate("https://springapp.com"))
+                    .thenReturn(UrlValidationResult.valid(finalUri, List.of()));
 
             String html = "<html><body><h1>My App</h1></body></html>";
-            Document doc = Jsoup.parse(html);
-            Document probeSpringDoc = Jsoup.parse("<html><body>Whitelabel Error Page</body></html>");
-            when(mockResponse.parse()).thenReturn(doc);
+            SafeHttpResponse mockResponse = new SafeHttpResponse(
+                    200,
+                    Map.of("server", "tomcat"),
+                    Map.of("jsessionid", "12345ABC"),
+                    html,
+                    finalUri
+            );
+            when(safeOutboundHttpService.fetchHtmlResponse("https://springapp.com")).thenReturn(mockResponse);
 
-            try (MockedStatic<Jsoup> mockedJsoup = mockStatic(Jsoup.class)) {
-                mockedJsoup.when(() -> Jsoup.connect("https://springapp.com")).thenReturn(mockConnection);
+            SafeHttpResponse mockProbeResponse = new SafeHttpResponse(
+                    404,
+                    Collections.emptyMap(),
+                    Collections.emptyMap(),
+                    "<html><body>Whitelabel Error Page This application has no explicit mapping</body></html>",
+                    URI.create("https://springapp.com/__hotdrop_probe_404__")
+            );
+            when(safeOutboundHttpService.fetchProbeResponse("https://springapp.com/__hotdrop_probe_404__"))
+                    .thenReturn(mockProbeResponse);
 
-                Connection mockProbeConnection = mock(Connection.class);
-                when(mockProbeConnection.userAgent(anyString())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.timeout(anyInt())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.followRedirects(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.ignoreHttpErrors(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.ignoreContentType(anyBoolean())).thenReturn(mockProbeConnection);
-                when(mockProbeConnection.get()).thenReturn(probeSpringDoc);
+            Set<String> tags = techStackDetectorService.detectTechStack("https://springapp.com");
 
-                mockedJsoup.when(() -> Jsoup.connect("https://springapp.com/__hotdrop_probe_404__"))
-                        .thenReturn(mockProbeConnection);
-
-                Set<String> tags = techStackDetectorService.detectTechStack("https://springapp.com");
-
-                assertThat(tags).contains("Java", "Spring Boot");
-            }
+            assertThat(tags).contains("Java", "Spring Boot");
         }
 
         @Test
         @DisplayName("Should handle network exception gracefully and return empty set")
         void detectTechStack_NetworkException_HandledGracefully() {
-            when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0 Test");
+            when(urlSecurityValidator.validate("https://unreachable-site.xyz"))
+                    .thenReturn(UrlValidationResult.valid(URI.create("https://unreachable-site.xyz"), List.of()));
+            when(safeOutboundHttpService.fetchHtmlResponse("https://unreachable-site.xyz")).thenReturn(null);
 
-            try (MockedStatic<Jsoup> mockedJsoup = mockStatic(Jsoup.class)) {
-                mockedJsoup.when(() -> Jsoup.connect(anyString())).thenThrow(new RuntimeException("Connection timed out"));
+            Set<String> tags = techStackDetectorService.detectTechStack("https://unreachable-site.xyz");
 
-                Set<String> tags = techStackDetectorService.detectTechStack("https://unreachable-site.xyz");
-
-                assertThat(tags).isEmpty();
-            }
+            assertThat(tags).isEmpty();
         }
     }
 }

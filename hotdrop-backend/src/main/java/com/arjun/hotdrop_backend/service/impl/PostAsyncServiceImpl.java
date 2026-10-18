@@ -4,6 +4,8 @@ package com.arjun.hotdrop_backend.service.impl;
 
 import com.arjun.hotdrop_backend.entity.Post;
 import com.arjun.hotdrop_backend.repository.PostRepo;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import com.arjun.hotdrop_backend.service.PostAsyncService;
 import com.arjun.hotdrop_backend.service.TechStackDetectorService;
 import com.arjun.hotdrop_backend.utils.RedisEvictionHelper;
@@ -25,6 +27,7 @@ public class PostAsyncServiceImpl implements PostAsyncService {
     private final TechStackDetectorService techStackDetectorService;
     private final PostRepo postRepo;
     private final RedisEvictionHelper redisEvictionHelper;
+    private final UrlSecurityValidator urlSecurityValidator;
 
     @Async("linkVerificationTaskExecutor")
     @Transactional
@@ -38,6 +41,18 @@ public class PostAsyncServiceImpl implements PostAsyncService {
         }
 
         try {
+            String urlToValidate = projectUrl.trim();
+            if (!urlToValidate.toLowerCase().startsWith("http://") && !urlToValidate.toLowerCase().startsWith("https://")) {
+                urlToValidate = "https://" + urlToValidate;
+            }
+
+            UrlValidationResult validation = urlSecurityValidator.validate(urlToValidate);
+            if (!validation.isValid()) {
+                log.warn("Background tech stack detection skipped for prohibited URL '{}': {}",
+                        projectUrl, validation.errorMessage());
+                return;
+            }
+
             Set<String> autoTags = techStackDetectorService.detectTechStack(projectUrl);
             if (autoTags == null || autoTags.isEmpty()) {
                 log.info("No auto tags detected for post: {}", postId);

@@ -90,6 +90,25 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(errorResponse);
     }
 
+    @ExceptionHandler(RateLimiterUnavailableException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleRateLimiterUnavailable(
+            RateLimiterUnavailableException ex, HttpServletRequest request) {
+
+        String requestId = getRequestId();
+        log.error("Rate limiting service unavailable at [{}] (request ID: {}): {}",
+                request.getRequestURI(), requestId, ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),
+                "Rate limiting service is temporarily unavailable. Please try again shortly.",
+                request.getRequestURI(),
+                requestId
+        );
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(errorResponse);
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiErrorResponseDto> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request) {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Search,
   User,
-  LogOut,
+
   Plus,
   Menu,
   X,
@@ -20,7 +20,7 @@ import API from "../../api/Api";
 import dp from "../../assets/dp.jpg";
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
-import { showSuccessToastForLogout } from "../../toast/Toast";
+
 import SearchModal from "../modals/SearchModal";
 import NotificationDropdown from "../notifications/NotificationDropdown";
 
@@ -41,8 +41,11 @@ const Navbar = () => {
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const desktopNotificationRef = useRef(null);
+  const mobileSettingsRef = useRef(null);
 
-  const { user, isLoggedIn, logout, checkAuth } = useAuthStore();
+  const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
+
+  const { user, isLoggedIn,  checkAuth } = useAuthStore();
   const { openCreatePost } = useUIStore();
   const {
     unreadCount,
@@ -84,30 +87,43 @@ const Navbar = () => {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (!showSuggestions) return;
+      if (showSuggestions) {
+        const desktopEl = desktopSearchRef.current;
+        const mobileEl = mobileSearchRef.current;
 
-      const desktopEl = desktopSearchRef.current;
-      const mobileEl = mobileSearchRef.current;
+        if (!desktopEl?.contains(e.target) && !mobileEl?.contains(e.target)) {
+          setShowSuggestions(false);
+        }
+      }
 
-      if (desktopEl?.contains(e.target)) return;
-      if (mobileEl?.contains(e.target)) return;
-
-      setShowSuggestions(false);
+      if (isMobileSettingsOpen) {
+        if (!mobileSettingsRef.current?.contains(e.target)) {
+          setIsMobileSettingsOpen(false);
+        }
+      }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showSuggestions]);
+  }, [showSuggestions, isMobileSettingsOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setIsProfileOpen(false);
+        setIsMobileSettingsOpen(false);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    setIsMobileSettingsOpen(false);
+    setIsProfileOpen(false);
+    setIsMobileNotificationOpen(false);
+    setIsDesktopNotificationOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const q = searchQuery.trim().replace(/^@/, "");
@@ -212,6 +228,7 @@ const Navbar = () => {
       }
     }
     setIsProfileOpen(false);
+    setIsMobileSettingsOpen(false);
     setIsSidebarOpen(false);
     setIsLoginPromptOpen(false);
     setShowSuggestions(false);
@@ -243,21 +260,10 @@ const Navbar = () => {
       }
     }
     setIsProfileOpen(false);
+    setIsMobileSettingsOpen(false);
   };
 
-  const handleLogout = async () => {
-    try {
-      logout();
-      disconnectSocket();
-      setTimeout(() => {
-        showSuccessToastForLogout();
-      }, 500);
-      setIsProfileOpen(false);
-      navigate("/login");
-    } catch {
-      console.error("Logout failed");
-    }
-  };
+  
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -482,18 +488,49 @@ const Navbar = () => {
                 </div>
               )}
 
-              <div className="relative md:hidden">
+              <div className="relative md:hidden" ref={mobileSettingsRef}>
                 <button
                   onClick={() => {
+                    setIsMobileSettingsOpen((prev) => !prev);
                     setIsMobileNotificationOpen(false);
                     setIsDesktopNotificationOpen(false);
-                    navigate(isLoggedIn ? "/settings" : "/login");
                   }}
-                  className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+                  className={`rounded-xl p-2 transition cursor-pointer ${
+                    isMobileSettingsOpen
+                      ? "bg-slate-100 text-slate-900"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
                   aria-label="Settings"
+                  aria-expanded={isMobileSettingsOpen}
                 >
                   <Settings className="h-5 w-5" />
                 </button>
+
+                {isMobileSettingsOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-48 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 z-50">
+                    <Link
+                      to={isLoggedIn ? "/settings" : "/login"}
+                      onClick={() => setIsMobileSettingsOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition"
+                    >
+                      <User className="h-4 w-4 text-blue-600" />
+                      <span>My Account</span>
+                    </Link>
+                    <Link
+                      to={isLoggedIn ? "/analytics" : "/login"}
+                      onClick={() => setIsMobileSettingsOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition group"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <BarChart3 className="h-4 w-4 text-indigo-600 group-hover:scale-110 transition-transform" />
+                        <span>Analytics</span>
+                      </div>
+                      <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
+                        Live
+                      </span>
+                    </Link>
+                  </div>
+                )}
               </div>
 
               <div className="hidden md:block">
@@ -512,6 +549,7 @@ const Navbar = () => {
                         setIsProfileOpen((prev) => !prev);
                         setIsDesktopNotificationOpen(false);
                         setIsMobileNotificationOpen(false);
+                        setIsMobileSettingsOpen(false);
                       }}
                       className="flex items-center gap-1 rounded-full p-0.5 hover:bg-slate-100 transition cursor-pointer"
                     >
@@ -547,13 +585,6 @@ const Navbar = () => {
                           <User className="h-4 w-4 text-blue-600" /> My Profile
                         </Link>
                         <Link
-                          to="/settings"
-                          onClick={() => setIsProfileOpen(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                        >
-                          <Settings className="h-4 w-4 text-slate-600" /> Settings
-                        </Link>
-                        <Link
                           to="/analytics"
                           onClick={() => setIsProfileOpen(false)}
                           className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors group"
@@ -566,12 +597,15 @@ const Navbar = () => {
                             Live
                           </span>
                         </Link>
-                        <button
-                          onClick={handleLogout}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                        <Link
+                          to="/settings"
+                          onClick={() => setIsProfileOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                         >
-                          <LogOut className="h-4 w-4" /> Logout
-                        </button>
+                          <Settings className="h-4 w-4 text-slate-600" /> Settings
+                        </Link>
+                        
+                       
                       </div>
                     )}
                   </div>
