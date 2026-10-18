@@ -259,6 +259,31 @@ public final class IpAddressClassifier {
             return true;
         }
 
+        // Local-Use IPv4/IPv6 translation (64:ff9b:1::/48, RFC 8215)
+        if ((b[0] & 0xFF) == 0x00 && (b[1] & 0xFF) == 0x64
+                && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B
+                && (b[4] & 0xFF) == 0x00 && (b[5] & 0xFF) == 0x01) {
+            return true;
+        }
+
+        // Teredo tunneling prefix (2001:0000::/32, RFC 4380, RFC 6890)
+        // Prohibited as non-routable on public IPv6 and prone to tunneling SSRF
+        if ((b[0] & 0xFF) == 0x20 && (b[1] & 0xFF) == 0x01
+                && (b[2] & 0xFF) == 0x00 && (b[3] & 0xFF) == 0x00) {
+            return true;
+        }
+
+        // ORCHIDv2 (2001:20::/28, RFC 7343)
+        if ((b[0] & 0xFF) == 0x20 && (b[1] & 0xFF) == 0x01
+                && (b[2] & 0xFF) == 0x00 && ((b[3] & 0xFF) & 0xF0) == 0x20) {
+            return true;
+        }
+
+        // Site-Local Unicast (fec0::/10, RFC 3879 - deprecated)
+        if ((b[0] & 0xFF) == 0xFE && ((b[1] & 0xFF) & 0xC0) == 0xC0) {
+            return true;
+        }
+
         // Benchmarking - 2001:2::/48 (RFC 5180)
         return (b[0] & 0xFF) == 0x20 && (b[1] & 0xFF) == 0x01
                 && (b[2] & 0xFF) == 0x00 && (b[3] & 0xFF) == 0x02;
