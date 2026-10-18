@@ -122,6 +122,40 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("RateLimitExceededException should return 429 TOO_MANY_REQUESTS")
+    void handleRateLimitExceeded_Returns429TooManyRequests() {
+        RateLimitExceededException ex = new RateLimitExceededException("Rate limit exceeded. Please wait.");
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleRateLimitExceeded(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(429);
+        assertThat(response.getBody().getError()).isEqualTo("Too Many Requests");
+        assertThat(response.getBody().getMessage()).isEqualTo("Rate limit exceeded. Please wait.");
+    }
+
+    @Test
+    @DisplayName("RateLimiterUnavailableException should return 503 SERVICE_UNAVAILABLE with safe message")
+    void handleRateLimiterUnavailable_Returns503ServiceUnavailable() {
+        RateLimiterUnavailableException ex = new RateLimiterUnavailableException(
+                "Redis connection refused: sensitive-internal-host:6379",
+                new RuntimeException("Connection refused")
+        );
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleRateLimiterUnavailable(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(503);
+        assertThat(response.getBody().getError()).isEqualTo("Service Unavailable");
+        // Verify no internal infrastructure details or exception messages are leaked in the response
+        assertThat(response.getBody().getMessage()).doesNotContain("sensitive-internal-host");
+        assertThat(response.getBody().getMessage()).doesNotContain("6379");
+        assertThat(response.getBody().getMessage()).contains("Rate limiting service is temporarily unavailable");
+    }
+
+    @Test
     @DisplayName("Generic Exception should return 500 INTERNAL_SERVER_ERROR")
     void handleGlobalException_Returns500InternalServerError() {
         RuntimeException ex = new RuntimeException("Unexpected internal failure");

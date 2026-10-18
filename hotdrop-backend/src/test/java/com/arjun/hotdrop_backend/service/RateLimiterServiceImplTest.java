@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service;
 
+import com.arjun.hotdrop_backend.error.RateLimiterUnavailableException;
 import com.arjun.hotdrop_backend.service.impl.RateLimiterServiceImpl;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.distributed.BucketProxy;
@@ -16,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -56,7 +58,7 @@ class RateLimiterServiceImplTest {
     class TryConsumeTests {
 
         @Test
-        @DisplayName("tryConsume with key should consume with default parameters and return true when allowed")
+        @DisplayName("1. Redis available and request allowed -> returns true")
         void tryConsume_DefaultParameters_Allowed_ReturnsTrue() {
             when(proxyManager.builder()).thenReturn(bucketBuilder);
             when(bucketBuilder.build(any(byte[].class), any(Supplier.class))).thenReturn(bucketProxy);
@@ -69,7 +71,7 @@ class RateLimiterServiceImplTest {
         }
 
         @Test
-        @DisplayName("tryConsume with custom parameters should return false when rate limit breached")
+        @DisplayName("2. Confirmed rate-limit rejection -> returns false (leads to HTTP 429)")
         void tryConsume_CustomParameters_LimitExceeded_ReturnsFalse() {
             when(proxyManager.builder()).thenReturn(bucketBuilder);
             when(bucketBuilder.build(any(byte[].class), any(Supplier.class))).thenReturn(bucketProxy);
@@ -82,13 +84,49 @@ class RateLimiterServiceImplTest {
         }
 
         @Test
-        @DisplayName("tryConsume should fail open and return true when Redis or proxyManager throws exception")
-        void tryConsume_ExceptionThrown_FailsOpenReturnsTrue() {
-            when(proxyManager.builder()).thenThrow(new RuntimeException("Redis connection timeout"));
+        @DisplayName("3. Redis connection failure -> throws RateLimiterUnavailableException (fail-closed)")
+        void tryConsume_ConnectionFailure_ThrowsRateLimiterUnavailableException() {
+            RuntimeException connectionEx = new RuntimeException("Connection refused: localhost/127.0.0.1:6379");
+            when(proxyManager.builder()).thenThrow(connectionEx);
 
-            boolean result = rateLimiterService.tryConsume("user_ip_127.0.0.1");
+            assertThatThrownBy(() -> rateLimiterService.tryConsume("user_ip_127.0.0.1"))
+                    .isInstanceOf(RateLimiterUnavailableException.class)
+                    .hasMessageContaining("Rate limiter service is temporarily unavailable")
+                    .hasCause(connectionEx);
+        }
 
-            assertThat(result).isTrue();
+        @Test
+        @DisplayName("4. Redis timeout -> throws RateLimiterUnavailableException with original cause preserved")
+        void tryConsume_Timeout_ThrowsRateLimiterUnavailableException() {
+            RuntimeException timeoutEx = new RuntimeException("Redis command timed out after 3000ms");
+            when(proxyManager.builder()).thenReturn(bucketBuilder);
+            when(bucketBuilder.build(any(byte[].class), any(Supplier.class))).thenReturn(bucketProxy);
+            when(bucketProxy.tryConsume(1L)).thenThrow(timeoutEx);
+
+            assertThatThrownBy(() -> rateLimiterService.tryConsume("user_ip_127.0.0.1", 10, 10, 60))
+                    .isInstanceOf(RateLimiterUnavailableException.class)
+                    .hasMessageContaining("Rate limiter service is temporarily unavailable")
+                    .hasCause(timeoutEx);
+        }
+
+        @Test
+        @DisplayName("5. Unexpected infrastructure exception -> throws RateLimiterUnavailableException")
+        void tryConsume_UnexpectedException_ThrowsRateLimiterUnavailableException() {
+            IllegalStateException unexpectedEx = new IllegalStateException("Internal bucket serialization error");
+            when(proxyManager.builder()).thenThrow(unexpectedEx);
+
+            assertThatThrownBy(() -> rateLimiterService.tryConsume("action_test_key"))
+                    .isInstanceOf(RateLimiterUnavailableException.class)
+                    .hasCause(unexpectedEx);
+        }
+
+        @Test
+        @DisplayName("6 & 7. No failure is converted into an allowed decision (never fails open)")
+        void tryConsume_NeverFailsOpenOnAnyException() {
+            when(proxyManager.builder()).thenThrow(new RuntimeException("Fatal cluster error"));
+
+            assertThatThrownBy(() -> rateLimiterService.tryConsume("critical_operation_key"))
+                    .isInstanceOf(RateLimiterUnavailableException.class);
         }
     }
 }
