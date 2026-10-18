@@ -10,6 +10,10 @@ import com.arjun.hotdrop_backend.repository.*;
 import com.arjun.hotdrop_backend.service.impl.PostServiceImpl;
 import com.arjun.hotdrop_backend.utils.RedisEvictionHelper;
 import com.arjun.hotdrop_backend.utils.UserAgentProvider;
+import com.arjun.hotdrop_backend.security.ssrf.LinkCheckResult;
+import com.arjun.hotdrop_backend.security.ssrf.SafeOutboundHttpService;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -22,6 +26,7 @@ import org.springframework.data.domain.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +63,10 @@ class PostServiceImplTest {
     private UserImageHistoryRepo userImageHistoryRepo;
     @Mock
     private RedisEvictionHelper redisEvictionHelper;
+    @Mock
+    private SafeOutboundHttpService safeOutboundHttpService;
+    @Mock
+    private UrlSecurityValidator urlSecurityValidator;
 
     @InjectMocks
     private PostServiceImpl postService;
@@ -95,6 +104,9 @@ class PostServiceImplTest {
                 .user(postOwner)
                 .images(new ArrayList<>())
                 .build();
+
+        lenient().when(urlSecurityValidator.validate(anyString()))
+                .thenReturn(UrlValidationResult.valid(URI.create("https://coolproject.com"), List.of()));
     }
 
     @Nested
@@ -118,7 +130,10 @@ class PostServiceImplTest {
         @DisplayName("Should handle unreachable URL gracefully and return dead status")
         void verifyProjectLink_UnreachableHost_ReturnsDead() {
             LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto();
-            when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0");
+            when(urlSecurityValidator.validate("https://unreachable-domain-12345.xyz"))
+                    .thenReturn(UrlValidationResult.valid(URI.create("https://unreachable-domain-12345.xyz"), List.of()));
+            when(safeOutboundHttpService.checkLink("https://unreachable-domain-12345.xyz"))
+                    .thenReturn(LinkCheckResult.dead(0, null, "Unreachable"));
             when(postMapper.toLinkVerificationResponseDto(eq(false), eq("https://unreachable-domain-12345.xyz"), contains("dead"), anyList()))
                     .thenReturn(mockDto);
 
@@ -126,6 +141,22 @@ class PostServiceImplTest {
 
             assertThat(result).isNotNull();
             verify(postMapper).toLinkVerificationResponseDto(eq(false), eq("https://unreachable-domain-12345.xyz"), contains("dead"), anyList());
+        }
+
+        @Test
+        @DisplayName("Should reject prohibited URL without calling HTTP client")
+        void verifyProjectLink_ProhibitedUrl_ReturnsInvalidAndBlocksHttp() {
+            LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto();
+            when(urlSecurityValidator.validate("http://127.0.0.1:8080"))
+                    .thenReturn(UrlValidationResult.invalid("Loopback IP prohibited"));
+            when(postMapper.toLinkVerificationResponseDto(eq(false), eq("http://127.0.0.1:8080"), contains("Destination is not permitted"), anyList()))
+                    .thenReturn(mockDto);
+
+            LinkVerificationResponseDto result = postService.verifyProjectLink("http://127.0.0.1:8080");
+
+            assertThat(result).isNotNull();
+            verify(urlSecurityValidator).validate("http://127.0.0.1:8080");
+            verifyNoInteractions(safeOutboundHttpService);
         }
     }
 
@@ -210,6 +241,29 @@ class PostServiceImplTest {
             } finally {
                 org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
             }
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when project URL is prohibited by SSRF validator")
+        void createNewPost_ProhibitedProjectUrl_ThrowsException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Test Title");
+            dto.setDescription("Test Description");
+            dto.setProjectUrl("http://169.254.169.254/latest/meta-data/");
+
+            MultipartFile mockFile = mock(MultipartFile.class);
+            when(mockFile.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{mockFile};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(urlSecurityValidator.validate("http://169.254.169.254/latest/meta-data/"))
+                    .thenReturn(UrlValidationResult.invalid("Prohibited cloud metadata"));
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Invalid or prohibited project URL");
+
+            verify(postRepo, never()).save(any());
         }
     }
 

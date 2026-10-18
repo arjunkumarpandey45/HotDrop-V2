@@ -5,6 +5,9 @@ import com.arjun.hotdrop_backend.enums.NotificationType;
 import com.arjun.hotdrop_backend.repository.PostRepo;
 import com.arjun.hotdrop_backend.service.EmailService;
 import com.arjun.hotdrop_backend.service.NotificationService;
+import com.arjun.hotdrop_backend.security.ssrf.SafeOutboundHttpService;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import com.arjun.hotdrop_backend.utils.UserAgentProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,11 +15,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
@@ -30,7 +28,8 @@ public class LinkTrackingScheduler {
     private final TransactionTemplate transactionTemplate;
     private final NotificationService notificationService;
     private final EmailService emailService;
-
+    private final SafeOutboundHttpService safeOutboundHttpService;
+    private final UrlSecurityValidator urlSecurityValidator;
 
     private final ExecutorService ioExecutor = Executors.newFixedThreadPool(15, r -> {
         Thread t = new Thread(r);
@@ -38,11 +37,6 @@ public class LinkTrackingScheduler {
         t.setDaemon(true);
         return t;
     });
-
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
 
     @Scheduled(fixedDelay = 600000)
     public void startLiveTracking() {
@@ -144,28 +138,24 @@ public class LinkTrackingScheduler {
     private void pingUrl(String link, Map<String, Boolean> results) {
         long startTime = System.nanoTime();
 
-        String randomUA = userAgentProvider.getRandomUserAgent();
-
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(link))
-                    .header("User-Agent", randomUA)
-                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                    .header("Cache-Control", "no-cache")
-                    .timeout(Duration.ofSeconds(10))
-                    .GET()
-                    .build();
+            UrlValidationResult validation = urlSecurityValidator.validate(link);
+            if (!validation.isValid()) {
+                results.put(link, true);
+                log.warn("Link tracking skipped prohibited link: {}", validation.errorMessage());
+                return;
+            }
 
-            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+            boolean isUp = safeOutboundHttpService.ping(link);
             long durationNs = System.nanoTime() - startTime;
             double durationSec = durationNs / 1_000_000_000.0;
 
-            if (response.statusCode() >= 200 && response.statusCode() < 400) {
+            if (isUp) {
                 results.put(link, false);
                 log.info("Link is up: {} (took {}s)", link, String.format("%.2f", durationSec));
             } else {
                 results.put(link, true);
-                log.info("Link returned bad status: {} (status code {})", link, response.statusCode());
+                log.info("Link returned down status: {}", link);
             }
         } catch (Exception err) {
             results.put(link, true);

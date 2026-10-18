@@ -1,10 +1,13 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.security.ssrf.SafeHttpResponse;
+import com.arjun.hotdrop_backend.security.ssrf.SafeOutboundHttpService;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import com.arjun.hotdrop_backend.service.TechStackDetectorService;
 import com.arjun.hotdrop_backend.utils.UserAgentProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jsoup.Connection;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -19,6 +22,8 @@ import java.util.*;
 public class TechStackDetectorServiceImpl implements TechStackDetectorService {
 
     private final UserAgentProvider userAgentProvider;
+    private final SafeOutboundHttpService safeOutboundHttpService;
+    private final UrlSecurityValidator urlSecurityValidator;
 
     @Override
     public Set<String> detectTechStack(String url) {
@@ -37,45 +42,27 @@ public class TechStackDetectorServiceImpl implements TechStackDetectorService {
 
         log.info("Checking technologies used by: {}", targetUrl);
 
-        String currentUA = userAgentProvider.getRandomUserAgent();
+        UrlValidationResult validation = urlSecurityValidator.validate(targetUrl);
+        if (!validation.isValid()) {
+            log.warn("Tech stack detection blocked for prohibited URL '{}': {}", targetUrl, validation.errorMessage());
+            return tags;
+        }
 
         boolean primaryRequestSucceeded = false;
 
         try {
-            Connection.Response response = Jsoup.connect(targetUrl)
-                    .userAgent(currentUA)
-                    .timeout(6000)
-                    .followRedirects(true)
-                    .ignoreHttpErrors(true)
-                    .ignoreContentType(true)
-                    .execute();
+            SafeHttpResponse safeResponse = safeOutboundHttpService.fetchHtmlResponse(targetUrl);
+            if (safeResponse == null) {
+                log.warn("Could not retrieve HTML for tech stack detection: {}", targetUrl);
+                return tags;
+            }
 
-            primaryRequestSucceeded =
-                    response.statusCode() >= 200
-                            && response.statusCode() < 400;
+            primaryRequestSucceeded = safeResponse.statusCode() >= 200 && safeResponse.statusCode() < 400;
 
+            Map<String, String> headers = safeResponse.headers();
+            Map<String, String> cookies = safeResponse.cookies();
 
-            Map<String, String> headers = new HashMap<>();
-
-            response.headers().forEach(
-                    (key, value) ->
-                            headers.put(
-                                    key.toLowerCase(Locale.ROOT),
-                                    value.toLowerCase(Locale.ROOT)
-                            )
-            );
-
-            Map<String, String> cookies = new HashMap<>();
-
-            response.cookies().forEach(
-                    (key, value) ->
-                            cookies.put(
-                                    key.toLowerCase(Locale.ROOT),
-                                    value
-                            )
-            );
-
-            Document doc = response.parse();
+            Document doc = Jsoup.parse(safeResponse.body(), safeResponse.finalUri().toString());
 
             String html = doc.html();
             String lowerHtml = html.toLowerCase(Locale.ROOT);
@@ -108,7 +95,7 @@ public class TechStackDetectorServiceImpl implements TechStackDetectorService {
                     headers.getOrDefault("x-powered-by", "");
 
             String finalUrl =
-                    response.url().toString()
+                    safeResponse.finalUri().toString()
                             .toLowerCase(Locale.ROOT);
 
 
@@ -558,30 +545,20 @@ public class TechStackDetectorServiceImpl implements TechStackDetectorService {
                     && !tags.contains("Spring Boot")) {
 
                 try {
+                    String probeUrl = targetUrl + "/__hotdrop_probe_404__";
+                    SafeHttpResponse probeResponse = safeOutboundHttpService.fetchProbeResponse(probeUrl);
 
-                    Document probeDoc =
-                            Jsoup.connect(
-                                            targetUrl
-                                                    + "/__hotdrop_probe_404__"
-                                    )
-                                    .userAgent(currentUA)
-                                    .timeout(1200)
-                                    .followRedirects(true)
-                                    .ignoreHttpErrors(true)
-                                    .ignoreContentType(true)
-                                    .get();
+                    if (probeResponse != null && probeResponse.body() != null) {
+                        String probeHtml = probeResponse.body().toLowerCase(Locale.ROOT);
 
-                    String probeHtml =
-                            probeDoc.html()
-                                    .toLowerCase(Locale.ROOT);
+                        if (probeHtml.contains("whitelabel error page")
+                                || probeHtml.contains(
+                                "this application has no explicit mapping"
+                        )) {
 
-                    if (probeHtml.contains("whitelabel error page")
-                            || probeHtml.contains(
-                            "this application has no explicit mapping"
-                    )) {
-
-                        tags.add("Spring Boot");
-                        tags.add("Java");
+                            tags.add("Spring Boot");
+                            tags.add("Java");
+                        }
                     }
 
                 } catch (Exception ignored) {

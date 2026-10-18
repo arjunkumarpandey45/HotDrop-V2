@@ -26,13 +26,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
+import com.arjun.hotdrop_backend.security.ssrf.LinkCheckResult;
+import com.arjun.hotdrop_backend.security.ssrf.SafeOutboundHttpService;
+import com.arjun.hotdrop_backend.security.ssrf.UrlSecurityValidator;
+import com.arjun.hotdrop_backend.security.ssrf.UrlValidationResult;
 import com.arjun.hotdrop_backend.utils.RedisEvictionHelper;
 import org.springframework.security.access.AccessDeniedException;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
@@ -54,10 +54,8 @@ public class PostServiceImpl implements PostService {
     private final CommentMapper commentMapper;
     private final UserImageHistoryRepo userImageHistoryRepo;
     private final RedisEvictionHelper redisEvictionHelper;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private final SafeOutboundHttpService safeOutboundHttpService;
+    private final UrlSecurityValidator urlSecurityValidator;
 
     private PostResponseDto mapToPostResponseDto(Post post, String viewerId) {
         boolean isLiked = false;
@@ -84,60 +82,50 @@ public class PostServiceImpl implements PostService {
             cleanUrl = "https://" + cleanUrl;
         }
 
-        String randomUA = userAgentProvider.getRandomUserAgent();
-
-        try {
-            HttpRequest headRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(cleanUrl))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("User-Agent", randomUA)
-                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                    .header("Cache-Control", "no-cache")
-                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                    .build();
-
-            HttpResponse<Void> headResponse = httpClient.send(headRequest, HttpResponse.BodyHandlers.discarding());
-            if (headResponse.statusCode() >= 200 && headResponse.statusCode() < 400) {
-                Set<String> detectedTags = techStackDetectorService.detectTechStack(cleanUrl);
-                log.info("Link is active: {}", cleanUrl);
-                return postMapper.toLinkVerificationResponseDto(true, cleanUrl, "Link is live! 🔥 (Verified via HEAD)", new java.util.ArrayList<>(detectedTags));
-            }
-
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("Link check was interrupted: {}", cleanUrl);
-        } catch (Exception e) {
-            log.warn("HEAD request failed for {}: {}", cleanUrl, e.getMessage());
+        UrlValidationResult validation = urlSecurityValidator.validate(cleanUrl);
+        if (!validation.isValid()) {
+            log.warn("Link check rejected for invalid or prohibited destination: {}", validation.errorMessage());
+            return postMapper.toLinkVerificationResponseDto(
+                    false,
+                    cleanUrl,
+                    "URL verification failed: Destination is not permitted.",
+                    Collections.emptyList()
+            );
         }
 
-        try {
-            HttpRequest getRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(cleanUrl))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("User-Agent", randomUA)
-                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                    .header("Cache-Control", "no-cache")
-                    .GET()
-                    .build();
+        LinkCheckResult checkResult = safeOutboundHttpService.checkLink(cleanUrl);
+        if (checkResult.isLive()) {
+            String targetForDetection = (checkResult.finalUri() != null)
+                    ? checkResult.finalUri().toString()
+                    : cleanUrl;
+            Set<String> detectedTags = techStackDetectorService.detectTechStack(targetForDetection);
+            log.info("Link is active: {}", cleanUrl);
+            String verificationMethod = checkResult.verifiedViaGet() ? "GET" : "HEAD";
+            return postMapper.toLinkVerificationResponseDto(
+                    true,
+                    cleanUrl,
+                    "Link is Live! 🔥 (Verified via " + verificationMethod + ")",
+                    new ArrayList<>(detectedTags)
+            );
+        }
 
-            HttpResponse<Void> getResponse = httpClient.send(getRequest, HttpResponse.BodyHandlers.discarding());
-            if (getResponse.statusCode() >= 200 && getResponse.statusCode() < 400) {
-                Set<String> detectedTags = techStackDetectorService.detectTechStack(cleanUrl);
-                log.info("Link is active: {}", cleanUrl);
-                return postMapper.toLinkVerificationResponseDto(true, cleanUrl, "Link is Live! 🔥 (Verified via GET)", new java.util.ArrayList<>(detectedTags));
-            }
-
-            log.info("Link {} returned non-2xx status code: {}", cleanUrl, getResponse.statusCode());
-            return postMapper.toLinkVerificationResponseDto(false, cleanUrl, "Link returned bad status code: " + getResponse.statusCode(), java.util.Collections.emptyList());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("Link check was interrupted: {}", cleanUrl);
-        } catch (Exception e) {
-            log.warn("Failed to check link {}: {}", cleanUrl, e.getMessage());
+        if (checkResult.statusCode() > 0) {
+            log.info("Link {} returned non-2xx status code: {}", cleanUrl, checkResult.statusCode());
+            return postMapper.toLinkVerificationResponseDto(
+                    false,
+                    cleanUrl,
+                    "Link returned bad status code: " + checkResult.statusCode(),
+                    Collections.emptyList()
+            );
         }
 
         log.info("Link is unreachable: {}", cleanUrl);
-        return postMapper.toLinkVerificationResponseDto(false, cleanUrl, "Link is dead or completely unreachable.", java.util.Collections.emptyList());
+        return postMapper.toLinkVerificationResponseDto(
+                false,
+                cleanUrl,
+                "Link is dead or completely unreachable.",
+                Collections.emptyList()
+        );
     }
 
     private String sanitizeInput(String input) {
@@ -168,6 +156,18 @@ public class PostServiceImpl implements PostService {
         String cleanTitle = sanitizeInput(dto.getTitle());
         String cleanDescription = sanitizeInput(dto.getDescription());
         String cleanProjectUrl = sanitizeInput(dto.getProjectUrl());
+
+        if (cleanProjectUrl != null && !cleanProjectUrl.isBlank()) {
+            String urlToValidate = cleanProjectUrl;
+            if (!urlToValidate.toLowerCase().startsWith("http://") && !urlToValidate.toLowerCase().startsWith("https://")) {
+                urlToValidate = "https://" + urlToValidate;
+            }
+            UrlValidationResult projectUrlValidation = urlSecurityValidator.validate(urlToValidate);
+            if (!projectUrlValidation.isValid()) {
+                throw new IllegalArgumentException("Invalid or prohibited project URL: Destination is not permitted.");
+            }
+        }
+
         String uniqueShareUrl = SlugifyUtil.generateSlug(dto.getTitle()) + "-" + System.currentTimeMillis();
         Set<String> finalTagsSet = new LinkedHashSet<>();
         if (dto.getTags() != null && !dto.getTags().isBlank()) {
