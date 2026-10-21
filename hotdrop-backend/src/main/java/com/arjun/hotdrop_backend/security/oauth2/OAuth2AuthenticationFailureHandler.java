@@ -22,6 +22,14 @@ public class OAuth2AuthenticationFailureHandler extends SimpleUrlAuthenticationF
 
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
 
+    private String getNormalizedFrontendUrl() {
+        if (frontendUrl == null || frontendUrl.isBlank()) {
+            return "http://localhost:5173";
+        }
+        String first = frontendUrl.split(",")[0].trim();
+        return first.endsWith("/") ? first.substring(0, first.length() - 1) : first;
+    }
+
     @Override
     public void onAuthenticationFailure(HttpServletRequest request,
                                         HttpServletResponse response,
@@ -42,7 +50,7 @@ public class OAuth2AuthenticationFailureHandler extends SimpleUrlAuthenticationF
             errorMessage = exception.getMessage();
         }
 
-        String targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
+        String targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                 .queryParam("error", errorMessage)
                 .build().toUriString();
 

@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.security.oauth2;
 
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -121,6 +122,74 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         String setCookieHeader = response.getHeader("Set-Cookie");
         assertThat(setCookieHeader).isNotNull();
         assertThat(setCookieHeader).contains("Secure");
+    }
+
+    @Test
+    @DisplayName("Should set secure cookie when CookieProperties has secure=true even if request is HTTP")
+    void shouldSetSecureCookieWhenCookiePropertiesSecureIsTrue() {
+        CookieProperties cookieProperties = new CookieProperties();
+        cookieProperties.setSecure(true);
+
+        HttpCookieOAuth2AuthorizationRequestRepository secureRepo =
+                new HttpCookieOAuth2AuthorizationRequestRepository(null, null, null, null, cookieProperties);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSecure(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        OAuth2AuthorizationRequest authRequest = OAuth2AuthorizationRequest.authorizationCode()
+                .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
+                .clientId("test-client-id")
+                .redirectUri("http://localhost:8080/login/oauth2/code/google")
+                .state("secure-state")
+                .build();
+
+        secureRepo.saveAuthorizationRequest(authRequest, request, response);
+
+        String setCookieHeader = response.getHeader("Set-Cookie");
+        assertThat(setCookieHeader).isNotNull();
+        assertThat(setCookieHeader).contains("Secure");
+
+        MockHttpServletResponse removeResponse = new MockHttpServletResponse();
+        secureRepo.removeAuthorizationRequestCookies(request, removeResponse);
+        String removeSetCookieHeader = removeResponse.getHeader("Set-Cookie");
+        assertThat(removeSetCookieHeader).isNotNull();
+        assertThat(removeSetCookieHeader).contains("Secure");
+        assertThat(removeSetCookieHeader).contains("Max-Age=0");
+    }
+
+    @Test
+    @DisplayName("Should save and clear cookies with SameSite=None and Secure=true when configured")
+    void shouldSaveWithProductionCrossSiteCookieProperties() {
+        CookieProperties crossSiteProps = new CookieProperties(true, "None");
+        HttpCookieOAuth2AuthorizationRequestRepository crossSiteRepo =
+                new HttpCookieOAuth2AuthorizationRequestRepository(null, null, null, null, crossSiteProps);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSecure(false);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        OAuth2AuthorizationRequest authRequest = OAuth2AuthorizationRequest.authorizationCode()
+                .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
+                .clientId("test-client-id")
+                .redirectUri("http://localhost:8080/login/oauth2/code/google")
+                .state("cross-site-state")
+                .build();
+
+        crossSiteRepo.saveAuthorizationRequest(authRequest, request, response);
+
+        String setCookieHeader = response.getHeader("Set-Cookie");
+        assertThat(setCookieHeader).isNotNull();
+        assertThat(setCookieHeader).contains("Secure");
+        assertThat(setCookieHeader).contains("SameSite=None");
+
+        MockHttpServletResponse removeResponse = new MockHttpServletResponse();
+        crossSiteRepo.removeAuthorizationRequestCookies(request, removeResponse);
+        String removeSetCookieHeader = removeResponse.getHeader("Set-Cookie");
+        assertThat(removeSetCookieHeader).isNotNull();
+        assertThat(removeSetCookieHeader).contains("Secure");
+        assertThat(removeSetCookieHeader).contains("SameSite=None");
+        assertThat(removeSetCookieHeader).contains("Max-Age=0");
     }
 
     private String extractCookieValue(String setCookieHeader) {

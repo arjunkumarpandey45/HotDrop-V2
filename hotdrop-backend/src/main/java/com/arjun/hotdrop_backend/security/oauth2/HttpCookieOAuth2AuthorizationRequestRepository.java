@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.security.oauth2;
 
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.entity.User;
 import com.arjun.hotdrop_backend.repository.UserRepo;
 import com.arjun.hotdrop_backend.service.JwtService;
@@ -49,25 +50,37 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
     private final JwtService jwtService;
     private final UserRepo userRepo;
     private final TokenBlacklistService tokenBlacklistService;
+    private final CookieProperties cookieProperties;
 
     public HttpCookieOAuth2AuthorizationRequestRepository() {
-        this(null, null, null, null);
+        this(null, null, null, null, new CookieProperties());
     }
 
-    @Autowired
     public HttpCookieOAuth2AuthorizationRequestRepository(
             RedisTemplate<String, String> redisTemplate,
             JwtService jwtService,
             UserRepo userRepo,
             TokenBlacklistService tokenBlacklistService) {
+        this(redisTemplate, jwtService, userRepo, tokenBlacklistService, new CookieProperties());
+    }
+
+    @Autowired
+    public HttpCookieOAuth2AuthorizationRequestRepository(
+            @Autowired(required = false) RedisTemplate<String, String> redisTemplate,
+            @Autowired(required = false) JwtService jwtService,
+            @Autowired(required = false) UserRepo userRepo,
+            @Autowired(required = false) TokenBlacklistService tokenBlacklistService,
+            @Autowired(required = false) CookieProperties cookieProperties) {
         this.redisTemplate = redisTemplate;
         this.jwtService = jwtService;
         this.userRepo = userRepo;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.cookieProperties = cookieProperties != null ? cookieProperties : new CookieProperties();
     }
 
     private boolean isSecure(HttpServletRequest request) {
-        return (request != null && request.isSecure()) ||
+        return (cookieProperties != null && cookieProperties.isSecure()) ||
+                (request != null && request.isSecure()) ||
                 (frontendUrl != null && frontendUrl.startsWith("https://"));
     }
 
@@ -118,7 +131,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
                 .path("/")
                 .httpOnly(true)
                 .maxAge(COOKIE_EXPIRE_SECONDS)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .secure(isSecure(request))
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -183,7 +196,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
                 .path("/")
                 .httpOnly(true)
                 .maxAge(0)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .secure(isSecure(request))
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -202,13 +215,15 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
     }
 
     private OAuth2AuthorizationRequest deserialize(String cookieVal) {
-        try {
-            byte[] bytes = Base64.getUrlDecoder().decode(cookieVal);
-            try (ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
-                 ObjectInputStream ois = new ObjectInputStream(bais)) {
-                ois.setObjectInputFilter(DESERIALIZATION_FILTER);
-                return (OAuth2AuthorizationRequest) ois.readObject();
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(Base64.getUrlDecoder().decode(cookieVal));
+             ObjectInputStream ois = new ObjectInputStream(bais)) {
+            ois.setObjectInputFilter(DESERIALIZATION_FILTER);
+            Object obj = ois.readObject();
+            if (obj instanceof OAuth2AuthorizationRequest authRequest) {
+                return authRequest;
             }
+            log.warn("Deserialized object is not an OAuth2AuthorizationRequest: {}", obj != null ? obj.getClass().getName() : "null");
+            return null;
         } catch (Exception e) {
             log.warn("Failed to deserialize OAuth2AuthorizationRequest from cookie: {}", e.getMessage());
             return null;

@@ -1,13 +1,16 @@
 package com.arjun.hotdrop_backend.controller;
 
-import com.arjun.hotdrop_backend.dto.ChangePasswordRequestDto;
-import com.arjun.hotdrop_backend.dto.SetPasswordRequestDto;
+import com.arjun.hotdrop_backend.config.CookieProperties;
+import com.arjun.hotdrop_backend.dto.*;
+import com.arjun.hotdrop_backend.entity.RefreshToken;
+import com.arjun.hotdrop_backend.entity.User;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.service.AuthService;
 import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.service.RefreshTokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,24 +19,27 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
@@ -49,6 +55,9 @@ class AuthControllerTest {
     @Mock
     private JwtService jwtService;
 
+    @Mock
+    private CookieProperties cookieProperties;
+
     @InjectMocks
     private AuthController authController;
 
@@ -58,6 +67,7 @@ class AuthControllerTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         ErrorMapper errorMapper = new ErrorMapper();
+        lenient().when(cookieProperties.getSameSite()).thenReturn("Lax");
         mockMvc = MockMvcBuilders.standaloneSetup(authController)
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler(errorMapper))
@@ -70,11 +80,316 @@ class AuthControllerTest {
     }
 
     private void authenticateAs(String username) {
-        UserDetails userDetails = new User(username, "password", Collections.emptyList());
+        UserDetails userDetails = new org.springframework.security.core.userdetails.User(username, "password", Collections.emptyList());
         UsernamePasswordAuthenticationToken auth =
                 new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
+
+    // --- Cookie Security Tests: Login ---
+
+    @Test
+    @DisplayName("POST /auth/login with COOKIE_SECURE=false creates non-secure cookies with correct attributes")
+    void testLogin_CookieSecureFalse() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(false);
+
+        LoginRequestDto requestDto = new LoginRequestDto();
+        requestDto.setHotdropIdOrEmail("johndoe");
+        requestDto.setPassword("Password123");
+
+        LoginResponseDto loginResponse = LoginResponseDto.builder()
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .roles(List.of("ROLE_USER"))
+                .build();
+
+        AuthResultDto authResult = AuthResultDto.builder()
+                .accessToken("access-token-123")
+                .refreshToken("refresh-token-456")
+                .loginResponse(loginResponse)
+                .build();
+
+        when(authService.login(any(LoginRequestDto.class))).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", "access-token-123"))
+                .andExpect(cookie().secure("accessToken", false))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().maxAge("accessToken", 15 * 60))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().value("refreshToken", "refresh-token-456"))
+                .andExpect(cookie().secure("refreshToken", false))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(cookie().maxAge("refreshToken", 30 * 24 * 60 * 60))
+                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
+                .andExpect(jsonPath("$.hotdropId").value("johndoe"))
+                .andExpect(jsonPath("$.email").value("john@example.com"));
+
+        verify(authService).login(any(LoginRequestDto.class));
+    }
+
+    @Test
+    @DisplayName("POST /auth/login with COOKIE_SECURE=true creates secure cookies")
+    void testLogin_CookieSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+
+        LoginRequestDto requestDto = new LoginRequestDto();
+        requestDto.setHotdropIdOrEmail("johndoe");
+        requestDto.setPassword("Password123");
+
+        LoginResponseDto loginResponse = LoginResponseDto.builder()
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .roles(List.of("ROLE_USER"))
+                .build();
+
+        AuthResultDto authResult = AuthResultDto.builder()
+                .accessToken("access-token-123")
+                .refreshToken("refresh-token-456")
+                .loginResponse(loginResponse)
+                .build();
+
+        when(authService.login(any(LoginRequestDto.class))).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true));
+
+        verify(authService).login(any(LoginRequestDto.class));
+    }
+
+    // --- Cookie Security Tests: Refresh Token ---
+
+    @Test
+    @DisplayName("POST /auth/refresh with COOKIE_SECURE=false creates non-secure rotated cookies")
+    void testRefreshToken_CookieSecureFalse() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(false);
+
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .build();
+
+        RefreshToken rotatedToken = RefreshToken.builder()
+                .id(UUID.randomUUID())
+                .token("new-refresh-token-789")
+                .expiryDate(Instant.now().plusSeconds(3600))
+                .user(user)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("old-refresh-token")).thenReturn(rotatedToken);
+        when(jwtService.generateTokenFromHotdropId("johndoe")).thenReturn("new-access-token-999");
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "old-refresh-token")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", "new-access-token-999"))
+                .andExpect(cookie().secure("accessToken", false))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().maxAge("accessToken", 15 * 60))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().value("refreshToken", "new-refresh-token-789"))
+                .andExpect(cookie().secure("refreshToken", false))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(cookie().maxAge("refreshToken", 30 * 24 * 60 * 60))
+                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
+                .andExpect(jsonPath("$.message").value("Token refreshed successfully."));
+
+        verify(refreshTokenService).verifyAndRotate("old-refresh-token");
+        verify(jwtService).generateTokenFromHotdropId("johndoe");
+    }
+
+    @Test
+    @DisplayName("POST /auth/refresh with COOKIE_SECURE=true creates secure rotated cookies")
+    void testRefreshToken_CookieSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .build();
+
+        RefreshToken rotatedToken = RefreshToken.builder()
+                .id(UUID.randomUUID())
+                .token("new-refresh-token-789")
+                .expiryDate(Instant.now().plusSeconds(3600))
+                .user(user)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("old-refresh-token")).thenReturn(rotatedToken);
+        when(jwtService.generateTokenFromHotdropId("johndoe")).thenReturn("new-access-token-999");
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "old-refresh-token")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true));
+    }
+
+    @Test
+    @DisplayName("POST /auth/refresh should return 401 when refreshToken cookie is missing")
+    void testRefreshToken_MissingCookie() throws Exception {
+        mockMvc.perform(post("/auth/refresh"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Refresh token is missing."));
+
+        verifyNoInteractions(refreshTokenService);
+        verifyNoInteractions(jwtService);
+    }
+
+    // --- Cookie Security Tests: Logout & Cookie Clearing ---
+
+    @Test
+    @DisplayName("POST /auth/logout with COOKIE_SECURE=false clears both cookies with compatible non-secure attributes")
+    void testLogout_CookieSecureFalse() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(false);
+
+        mockMvc.perform(post("/auth/logout")
+                        .cookie(new Cookie("accessToken", "token-to-clear"),
+                                new Cookie("refreshToken", "refresh-to-clear")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", ""))
+                .andExpect(cookie().maxAge("accessToken", 0))
+                .andExpect(cookie().secure("accessToken", false))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().value("refreshToken", ""))
+                .andExpect(cookie().maxAge("refreshToken", 0))
+                .andExpect(cookie().secure("refreshToken", false))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(content().string("Logged out successfully"));
+
+        verify(authService).logout("token-to-clear", "refresh-to-clear");
+    }
+
+    @Test
+    @DisplayName("POST /auth/logout with COOKIE_SECURE=true clears both cookies with compatible secure attributes")
+    void testLogout_CookieSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+
+        mockMvc.perform(post("/auth/logout")
+                        .cookie(new Cookie("accessToken", "token-to-clear"),
+                                new Cookie("refreshToken", "refresh-to-clear")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", ""))
+                .andExpect(cookie().maxAge("accessToken", 0))
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().value("refreshToken", ""))
+                .andExpect(cookie().maxAge("refreshToken", 0))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(content().string("Logged out successfully"));
+
+        verify(authService).logout("token-to-clear", "refresh-to-clear");
+    }
+
+    @Test
+    @DisplayName("POST /auth/login with production cross-site settings (SameSite=None, Secure=true) issues correct cookies")
+    void testLogin_ProductionCrossSite_SameSiteNoneSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+        when(cookieProperties.getSameSite()).thenReturn("None");
+
+        LoginRequestDto requestDto = new LoginRequestDto();
+        requestDto.setHotdropIdOrEmail("johndoe");
+        requestDto.setPassword("Password123");
+
+        LoginResponseDto loginResponse = LoginResponseDto.builder()
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .roles(List.of("ROLE_USER"))
+                .build();
+
+        AuthResultDto authResult = AuthResultDto.builder()
+                .accessToken("access-token-123")
+                .refreshToken("refresh-token-456")
+                .loginResponse(loginResponse)
+                .build();
+
+        when(authService.login(any(LoginRequestDto.class))).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=None")));
+
+        verify(authService).login(any(LoginRequestDto.class));
+    }
+
+    @Test
+    @DisplayName("POST /auth/refresh with production cross-site settings (SameSite=None, Secure=true) issues correct rotated cookies")
+    void testRefreshToken_ProductionCrossSite_SameSiteNoneSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+        when(cookieProperties.getSameSite()).thenReturn("None");
+
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .build();
+
+        RefreshToken rotatedToken = RefreshToken.builder()
+                .id(UUID.randomUUID())
+                .token("new-refresh-token-789")
+                .expiryDate(Instant.now().plusSeconds(3600))
+                .user(user)
+                .build();
+
+        when(refreshTokenService.verifyAndRotate("old-refresh-token")).thenReturn(rotatedToken);
+        when(jwtService.generateTokenFromHotdropId("johndoe")).thenReturn("new-access-token-999");
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "old-refresh-token")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=None")));
+    }
+
+    @Test
+    @DisplayName("POST /auth/logout with production cross-site settings (SameSite=None, Secure=true) clears cookies with matching attributes")
+    void testLogout_ProductionCrossSite_SameSiteNoneSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+        when(cookieProperties.getSameSite()).thenReturn("None");
+
+        mockMvc.perform(post("/auth/logout")
+                        .cookie(new Cookie("accessToken", "token-to-clear"),
+                                new Cookie("refreshToken", "refresh-to-clear")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", ""))
+                .andExpect(cookie().maxAge("accessToken", 0))
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().value("refreshToken", ""))
+                .andExpect(cookie().maxAge("refreshToken", 0))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=None")));
+
+        verify(authService).logout("token-to-clear", "refresh-to-clear");
+    }
+
+    // --- Existing Password Tests Preserved ---
 
     @Test
     @DisplayName("POST /auth/set-password should return 200 when authenticated and input valid")

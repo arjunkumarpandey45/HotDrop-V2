@@ -106,6 +106,9 @@ spring:
             required: true
 
 app:
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+    same-site: ${COOKIE_SAME_SITE:Lax}
   jwt:
     email-verification-expiration-ms: ${EMAIL_TOKEN_EXPIRY}
     refresh-expiration-ms: ${REFRESH_TOKEN_EXPIRATION}

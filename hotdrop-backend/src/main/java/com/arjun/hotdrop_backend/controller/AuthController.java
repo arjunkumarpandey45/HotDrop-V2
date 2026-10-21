@@ -1,6 +1,7 @@
 package com.arjun.hotdrop_backend.controller;
 
 import com.arjun.hotdrop_backend.annotation.RateLimited;
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.RefreshToken;
 import com.arjun.hotdrop_backend.service.AuthService;
@@ -33,6 +34,7 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
 
     private final JwtService jwtService;
+    private final CookieProperties cookieProperties;
     @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 300)
     @PostMapping("/signup")
     public ResponseEntity<UserResponseDto> signup(@Valid @RequestBody RegisterRequestDto registerRequestDto) {
@@ -65,19 +67,18 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         AuthResultDto authResult = authService.login(loginRequestDto);
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", authResult.getAccessToken())
                 .httpOnly(true)
-                .secure(false)//in production set true
+                .secure(cookieProperties.isSecure())
                 .path("/")
                 .maxAge(15 * 60)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", authResult.getRefreshToken())
                 .httpOnly(true)
-                .secure(false)//in production set true
-                .path("/") // Cookie scope strictly refresh at endpoint
-
+                .secure(cookieProperties.isSecure())
+                .path("/")
                 .maxAge(30 * 24 * 60 * 60)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
         log.info("User logged in successfully: {}", authResult.getLoginResponse().getHotdropId());
         return ResponseEntity.ok()
@@ -102,19 +103,18 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
 
         ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieProperties.isSecure())
                 .path("/")
                 .maxAge(15 * 60)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
-
 
         ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken.getToken())
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieProperties.isSecure())
                 .path("/")
                 .maxAge(30 * 24 * 60 * 60)
-                .sameSite("lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         log.info("Refreshed access token successfully for user: {}", newRefreshToken.getUser().getHotdropId());
@@ -155,17 +155,17 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         ResponseCookie clearAccessCookie = ResponseCookie.from("accessToken", "")
                 .maxAge(0)
                 .httpOnly(true)
-                .secure(false) // true in production
+                .secure(cookieProperties.isSecure())
                 .path("/")
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         ResponseCookie clearRefreshCookie = ResponseCookie.from("refreshToken", "")
                 .maxAge(0)
                 .httpOnly(true)
-                .secure(false) //  true in production
+                .secure(cookieProperties.isSecure())
                 .path("/")
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         log.info("User logged out successfully.");

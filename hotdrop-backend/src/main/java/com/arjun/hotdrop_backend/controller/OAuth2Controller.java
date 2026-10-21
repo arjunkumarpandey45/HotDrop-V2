@@ -1,6 +1,7 @@
 package com.arjun.hotdrop_backend.controller;
 
 import com.arjun.hotdrop_backend.annotation.RateLimited;
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.dto.AuthResultDto;
 import com.arjun.hotdrop_backend.dto.LinkedAccountsSummaryDto;
 import com.arjun.hotdrop_backend.dto.LoginResponseDto;
@@ -13,8 +14,8 @@ import com.arjun.hotdrop_backend.utils.CookieUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,16 +30,27 @@ import java.util.Map;
 
 @Slf4j
 @RestController
-@RequiredArgsConstructor
 public class OAuth2Controller {
 
     private final OAuth2AccountService oAuth2AccountService;
+    private final CookieProperties cookieProperties;
 
     @Value("${FRONTEND_URL:http://localhost:5173}")
     private String frontendUrl;
 
+    @Autowired
+    public OAuth2Controller(OAuth2AccountService oAuth2AccountService, CookieProperties cookieProperties) {
+        this.oAuth2AccountService = oAuth2AccountService;
+        this.cookieProperties = cookieProperties != null ? cookieProperties : new CookieProperties();
+    }
+
+    public OAuth2Controller(OAuth2AccountService oAuth2AccountService) {
+        this(oAuth2AccountService, new CookieProperties());
+    }
+
     private boolean isSecure(HttpServletRequest request) {
-        return (request != null && request.isSecure()) ||
+        return (cookieProperties != null && cookieProperties.isSecure()) ||
+                (request != null && request.isSecure()) ||
                 (frontendUrl != null && frontendUrl.startsWith("https://"));
     }
 
@@ -72,7 +84,7 @@ public class OAuth2Controller {
                 .secure(isSecure(request))
                 .path("/")
                 .maxAge(0)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, clearLinkCookie.toString());
 
@@ -115,20 +127,21 @@ public class OAuth2Controller {
     }
 
     private ResponseEntity<LoginResponseDto> buildAuthResponse(AuthResultDto authResult, boolean secure) {
+        boolean effectiveSecure = secure || (cookieProperties != null && cookieProperties.isSecure());
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", authResult.getAccessToken())
                 .httpOnly(true)
-                .secure(secure)
+                .secure(effectiveSecure)
                 .path("/")
                 .maxAge(15 * 60)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", authResult.getRefreshToken())
                 .httpOnly(true)
-                .secure(secure)
+                .secure(effectiveSecure)
                 .path("/")
                 .maxAge(30 * 24 * 60 * 60)
-                .sameSite("Lax")
+                .sameSite(cookieProperties.getSameSite())
                 .build();
 
         log.info("User {} authenticated successfully via OAuth.", authResult.getLoginResponse().getHotdropId());

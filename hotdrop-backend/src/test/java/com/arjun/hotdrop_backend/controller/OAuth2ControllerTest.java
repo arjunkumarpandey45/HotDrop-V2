@@ -1,11 +1,13 @@
 package com.arjun.hotdrop_backend.controller;
 
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.dto.AuthResultDto;
 import com.arjun.hotdrop_backend.dto.LinkedAccountsSummaryDto;
 import com.arjun.hotdrop_backend.dto.LoginResponseDto;
 import com.arjun.hotdrop_backend.dto.OAuthAccountResponseDto;
 import com.arjun.hotdrop_backend.dto.OAuthExchangeRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthLinkRequestDto;
+import com.arjun.hotdrop_backend.dto.OAuthUnlinkRequestDto;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +54,9 @@ class OAuth2ControllerTest {
     @Mock
     private OAuth2AccountService oAuth2AccountService;
 
+    @Mock
+    private CookieProperties cookieProperties;
+
     @InjectMocks
     private OAuth2Controller oAuth2Controller;
 
@@ -59,6 +66,7 @@ class OAuth2ControllerTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         ErrorMapper errorMapper = new ErrorMapper();
+        org.mockito.Mockito.lenient().when(cookieProperties.getSameSite()).thenReturn("Lax");
         mockMvc = MockMvcBuilders.standaloneSetup(oAuth2Controller)
                 .setCustomArgumentResolvers(new org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler(errorMapper))
@@ -122,6 +130,58 @@ class OAuth2ControllerTest {
     }
 
     @Test
+    @DisplayName("POST /auth/oauth2/exchange with COOKIE_SECURE=true sets secure cookies even over plain HTTP")
+    void testExchangeCode_CookieSecureTrue_SetsSecureCookies() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+
+        OAuthExchangeRequestDto requestDto = new OAuthExchangeRequestDto("test-code-cookie-secure");
+
+        LoginResponseDto loginDto = new LoginResponseDto();
+        loginDto.setHotdropId("johndoe");
+        loginDto.setEmail("john@example.com");
+
+        AuthResultDto authResult = new AuthResultDto("jwt-access-token", "jwt-refresh-token", loginDto);
+
+        when(oAuth2AccountService.exchangeCode("test-code-cookie-secure")).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/oauth2/exchange")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true));
+    }
+
+    @Test
+    @DisplayName("POST /auth/oauth2/exchange with SameSite=None and Secure=true sets cross-site cookies")
+    void testExchangeCode_ProductionCrossSite_SameSiteNoneSecureTrue() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+        when(cookieProperties.getSameSite()).thenReturn("None");
+
+        OAuthExchangeRequestDto requestDto = new OAuthExchangeRequestDto("test-code-cross-site");
+
+        LoginResponseDto loginDto = new LoginResponseDto();
+        loginDto.setHotdropId("johndoe");
+        loginDto.setEmail("john@example.com");
+
+        AuthResultDto authResult = new AuthResultDto("jwt-access-token", "jwt-refresh-token", loginDto);
+
+        when(oAuth2AccountService.exchangeCode("test-code-cross-site")).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/oauth2/exchange")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().httpOnly("accessToken", true))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("SameSite=None")));
+    }
+
+    @Test
     @DisplayName("POST /auth/oauth2/link should link account, set cookies, and return 200")
     void testLinkAccountWithPasswordSuccess() throws Exception {
         OAuthLinkRequestDto requestDto = new OAuthLinkRequestDto("token-abc", "mypassword");
@@ -144,6 +204,33 @@ class OAuth2ControllerTest {
                 .andExpect(jsonPath("$.hotdropId").value("johndoe"));
 
         verify(oAuth2AccountService).linkAccountWithPassword("token-abc", "mypassword");
+    }
+
+    @Test
+    @DisplayName("POST /auth/oauth2/link with COOKIE_SECURE=true should set secure cookies and secure clearing cookie")
+    void testLinkAccount_CookieSecureTrue_SetsSecureCookies() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(true);
+
+        OAuthLinkRequestDto requestDto = new OAuthLinkRequestDto("token-abc", "mypassword");
+
+        LoginResponseDto loginDto = new LoginResponseDto();
+        loginDto.setHotdropId("johndoe");
+        loginDto.setEmail("john@example.com");
+
+        AuthResultDto authResult = new AuthResultDto("jwt-access", "jwt-refresh", loginDto);
+
+        when(oAuth2AccountService.linkAccountWithPassword("token-abc", "mypassword")).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/oauth2/link")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", "jwt-access"))
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().value("refreshToken", "jwt-refresh"))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().maxAge("oauth2_link_token", 0))
+                .andExpect(cookie().secure("oauth2_link_token", true));
     }
 
     @Test

@@ -1,13 +1,14 @@
 package com.arjun.hotdrop_backend.security.oauth2;
 
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfo;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfoFactory;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -25,7 +26,6 @@ import java.util.Map;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
     @Value("${FRONTEND_URL:http://localhost:5173}")
@@ -33,6 +33,31 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 
     private final OAuth2AccountService oAuth2AccountService;
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
+    private final CookieProperties cookieProperties;
+
+    @Autowired
+    public OAuth2AuthenticationSuccessHandler(
+            OAuth2AccountService oAuth2AccountService,
+            HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository,
+            CookieProperties cookieProperties) {
+        this.oAuth2AccountService = oAuth2AccountService;
+        this.authorizationRequestRepository = authorizationRequestRepository;
+        this.cookieProperties = cookieProperties != null ? cookieProperties : new CookieProperties();
+    }
+
+    public OAuth2AuthenticationSuccessHandler(
+            OAuth2AccountService oAuth2AccountService,
+            HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository) {
+        this(oAuth2AccountService, authorizationRequestRepository, new CookieProperties());
+    }
+
+    private String getNormalizedFrontendUrl() {
+        if (frontendUrl == null || frontendUrl.isBlank()) {
+            return "http://localhost:5173";
+        }
+        String first = frontendUrl.split(",")[0].trim();
+        return first.endsWith("/") ? first.substring(0, first.length() - 1) : first;
+    }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request,
@@ -50,7 +75,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             AuthProvider provider = customOAuth2User.getOAuth2UserInfo() != null
                     ? customOAuth2User.getOAuth2UserInfo().getProvider()
                     : AuthProvider.GOOGLE;
-            targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
+            targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                     .queryParam("action", "linked")
                     .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
                     .build().toUriString();
@@ -58,7 +83,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                     customOAuth2User.getUser().getHotdropId());
         } else if (customOAuth2User.getFlowStatus() == OAuthFlowStatus.AUTHENTICATED) {
             String code = oAuth2AccountService.createExchangeCode(customOAuth2User.getUser().getId());
-            targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
+            targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                     .queryParam("code", code)
                     .build().toUriString();
             log.info("OAuth2 authentication successful. Redirecting user {} with exchange code",
@@ -75,17 +100,20 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 
             String token = oAuth2AccountService.createLinkToken(linkData);
 
-            boolean isSecure = request.isSecure() || (frontendUrl != null && frontendUrl.startsWith("https://"));
+            boolean isSecure = (cookieProperties != null && cookieProperties.isSecure()) ||
+                    (request != null && request.isSecure()) ||
+                    (frontendUrl != null && frontendUrl.startsWith("https://"));
+            String sameSite = cookieProperties != null ? cookieProperties.getSameSite() : "Lax";
             ResponseCookie linkCookie = ResponseCookie.from("oauth2_link_token", token)
                     .httpOnly(true)
                     .secure(isSecure)
                     .path("/")
                     .maxAge(300)
-                    .sameSite("Lax")
+                    .sameSite(sameSite)
                     .build();
             response.addHeader(HttpHeaders.SET_COOKIE, linkCookie.toString());
 
-            targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
+            targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                     .queryParam("action", "link_required")
                     .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
                     .queryParam("email", customOAuth2User.getOAuth2UserInfo().getEmail())
