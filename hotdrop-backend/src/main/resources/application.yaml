@@ -38,8 +38,10 @@ spring:
   data:
     redis:
       url: ${REDIS_URL:redis://${REDIS_HOST:localhost}:${REDIS_PORT:6379}}
-      timeout: 3s
-      connect-timeout: 3s
+      ssl:
+        enabled: true
+      timeout: 10s
+      connect-timeout: 10s
       lettuce:
         shutdown-timeout: 100ms
 
