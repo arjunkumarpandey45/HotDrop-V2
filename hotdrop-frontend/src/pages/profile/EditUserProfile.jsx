@@ -315,11 +315,84 @@ function EditUserProfile() {
       showErrorToast("You cannot follow yourself");
       return;
     }
-    if (!targetUserId || followLoading) return;
+    if (!targetUserId) return;
 
+    // 1. Snapshot previous state for rollback on error
+    const prevFollowingState = isFollowing;
+    const prevSearchedUser = searchedUser ? { ...searchedUser } : null;
+    const prevAuthUser = useAuthStore.getState().user;
+    const prevFollowingList = Array.isArray(prevAuthUser?.following) ? [...prevAuthUser.following] : [];
+    const prevFollowingCount = prevAuthUser?.followingCount ?? prevFollowingList.length;
+
+    // 2. Optimistic target state
+    const newFollowingState = !prevFollowingState;
+
+    // 3. Update isFollowing immediately (instant button toggle)
+    setIsFollowing(newFollowingState);
+
+    // 4. Update searchedUser immediately (instant follower count +1 or -1)
+    setSearchedUser((prev) => {
+      if (!prev) return prev;
+      const currentFollowersCount =
+        prev.followerCount ?? prev.followers?.length ?? 0;
+      const myId = getEntityId(loggedInUser);
+      let updatedFollowers = Array.isArray(prev.followers)
+        ? [...prev.followers]
+        : [];
+
+      if (newFollowingState) {
+        if (myId && !updatedFollowers.some((f) => getEntityId(f) === myId)) {
+          updatedFollowers.push(loggedInUser || myId);
+        }
+      } else if (myId) {
+        updatedFollowers = updatedFollowers.filter(
+          (f) => getEntityId(f) !== myId
+        );
+      }
+
+      return {
+        ...prev,
+        isFollowing: newFollowingState,
+        isFollowedByMe: newFollowingState,
+        followers: updatedFollowers,
+        followerCount: newFollowingState
+          ? currentFollowersCount + 1
+          : Math.max(0, currentFollowersCount - 1),
+      };
+    });
+
+    // 5. Update logged-in user in useAuthStore immediately (instant followingCount +1 or -1)
+    useAuthStore.setState((state) => {
+      if (!state.user) return state;
+      const currentFollowingCount =
+        state.user.followingCount ?? state.user.following?.length ?? 0;
+      let myFollowingList = Array.isArray(state.user.following)
+        ? [...state.user.following]
+        : [];
+
+      if (newFollowingState) {
+        if (!myFollowingList.some((f) => getEntityId(f) === targetUserId)) {
+          myFollowingList.push(displayUser || targetUserId);
+        }
+      } else {
+        myFollowingList = myFollowingList.filter(
+          (f) => getEntityId(f) !== targetUserId
+        );
+      }
+
+      return {
+        user: {
+          ...state.user,
+          following: myFollowingList,
+          followingCount: newFollowingState
+            ? currentFollowingCount + 1
+            : Math.max(0, currentFollowingCount - 1),
+        },
+      };
+    });
+
+    // 6. Background API call with rollback on error
     try {
-      setFollowLoading(true);
-
       const res = await axios.post("/users/follow", {
         userIdToFollow: String(targetUserId),
         targetUserId: String(targetUserId),
@@ -329,86 +402,47 @@ function EditUserProfile() {
 
       const resData = res.data?.data || res.data;
 
-      let newFollowingState;
+      let serverFollowingState = null;
       if (typeof resData?.following === "boolean") {
-        newFollowingState = resData.following;
+        serverFollowingState = resData.following;
       } else if (typeof resData?.isFollowing === "boolean") {
-        newFollowingState = resData.isFollowing;
+        serverFollowingState = resData.isFollowing;
       } else if (typeof resData?.isFollowed === "boolean") {
-        newFollowingState = resData.isFollowed;
-      } else {
-        newFollowingState = !isFollowing;
+        serverFollowingState = resData.isFollowed;
       }
 
-      setIsFollowing(newFollowingState);
-
-      setSearchedUser((prev) => {
-        if (!prev) return prev;
-        const currentFollowersCount =
-          prev.followerCount ?? prev.followers?.length ?? 0;
-        const myUserId = getEntityId(loggedInUser);
-        let updatedFollowers = Array.isArray(prev.followers)
-          ? [...prev.followers]
-          : [];
-
-        if (newFollowingState) {
-          if (myUserId && !updatedFollowers.some((f) => getEntityId(f) === myUserId)) {
-            updatedFollowers.push(loggedInUser || myUserId);
-          }
-        } else if (myUserId) {
-          updatedFollowers = updatedFollowers.filter(
-            (f) => getEntityId(f) !== myUserId
-          );
-        }
-
-        return {
-          ...prev,
-          isFollowing: newFollowingState,
-          isFollowedByMe: newFollowingState,
-          followers: updatedFollowers,
-          followerCount: newFollowingState
-            ? currentFollowersCount + 1
-            : Math.max(0, currentFollowersCount - 1),
-        };
-      });
-
-      useAuthStore.setState((state) => {
-        if (!state.user) return state;
-        const currentFollowingCount =
-          state.user.followingCount ?? state.user.following?.length ?? 0;
-        let myFollowingList = Array.isArray(state.user.following)
-          ? [...state.user.following]
-          : [];
-
-        if (newFollowingState) {
-          if (!myFollowingList.some((f) => getEntityId(f) === targetUserId)) {
-            myFollowingList.push(displayUser || targetUserId);
-          }
-        } else {
-          myFollowingList = myFollowingList.filter(
-            (f) => getEntityId(f) !== targetUserId
-          );
-        }
-
-        return {
-          user: {
-            ...state.user,
-            following: myFollowingList,
-            followingCount: newFollowingState
-              ? currentFollowingCount + 1
-              : Math.max(0, currentFollowingCount - 1),
-          },
-        };
-      });
+      if (serverFollowingState !== null && serverFollowingState !== newFollowingState) {
+        setIsFollowing(serverFollowingState);
+        setSearchedUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                isFollowing: serverFollowingState,
+                isFollowedByMe: serverFollowingState,
+              }
+            : null
+        );
+      }
     } catch (err) {
-      console.error("Follow error:", err);
+      console.error("Follow error, rolling back:", err);
+      // Rollback to previous state on failure
+      setIsFollowing(prevFollowingState);
+      setSearchedUser(prevSearchedUser);
+      useAuthStore.setState((state) => ({
+        user: state.user
+          ? {
+              ...state.user,
+              following: prevFollowingList,
+              followingCount: prevFollowingCount,
+            }
+          : null,
+      }));
+
       if (err.response?.status !== 429) {
         showErrorToast(
           err.response?.data?.message || "Failed to update follow status"
         );
       }
-    } finally {
-      setFollowLoading(false);
     }
   };
 
@@ -706,16 +740,13 @@ function EditUserProfile() {
                 ) : (
                   <button
                     onClick={handleFollowToggle}
-                    disabled={followLoading}
                     className={`flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition shadow-sm active:scale-95 cursor-pointer ${
                       isFollowing
                         ? "bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-600 border border-slate-200"
                         : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-blue-500/20 hover:scale-[1.02]"
                     }`}
                   >
-                    {followLoading ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : isFollowing ? (
+                    {isFollowing ? (
                       <>
                         <UserMinus size={13} />
                         <span>Following</span>
@@ -817,16 +848,13 @@ function EditUserProfile() {
                   ) : (
                     <button
                       onClick={handleFollowToggle}
-                      disabled={followLoading}
                       className={`flex-1 flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition shadow-sm active:scale-95 cursor-pointer ${
                         isFollowing
                           ? "bg-slate-100 text-slate-700 hover:bg-rose-50 border border-slate-200"
                           : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
                       }`}
                     >
-                      {followLoading ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : isFollowing ? (
+                      {isFollowing ? (
                         <>
                           <UserMinus size={13} />
                           <span>Following</span>

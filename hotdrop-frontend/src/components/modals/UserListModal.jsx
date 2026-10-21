@@ -88,28 +88,34 @@ function UserListModal({
         ? userObj.id || userObj._id || userObj.userId || userObj.targetUserId
         : userObj;
 
-    if (!rawId || togglingId) return;
+    if (!rawId) return;
     const targetUserId = String(rawId);
 
     const previousUsers = [...rawUsers];
+    const prevStatus =
+      userObj.isFollowing ?? userObj.following ?? userObj.isFollowedByMe ?? false;
+    const optimisticStatus = !prevStatus;
 
-    // Optimistic UI update
+    // Instant optimistic update in user list
     setUsers((prev) =>
       prev.map((u) => {
         const uId = u.id || u._id || u.userId || u.targetUserId;
         if (String(uId) === String(targetUserId)) {
-          const currentStatus =
-            u.isFollowing ?? u.following ?? u.isFollowedByMe ?? false;
           return {
             ...u,
-            isFollowing: !currentStatus,
-            following: !currentStatus,
-            isFollowedByMe: !currentStatus,
+            isFollowing: optimisticStatus,
+            following: optimisticStatus,
+            isFollowedByMe: optimisticStatus,
           };
         }
         return u;
       })
     );
+
+    // Instant optimistic update for parent counters and auth store
+    if (onFollowStatusChange) {
+      onFollowStatusChange(targetUserId, optimisticStatus);
+    }
 
     try {
       setTogglingId(targetUserId);
@@ -130,35 +136,40 @@ function UserListModal({
       } else if (typeof resData?.isFollowed === "boolean") {
         isNowFollowing = resData.isFollowed;
       } else {
-        const prevStatus =
-          userObj.isFollowing ?? userObj.following ?? userObj.isFollowedByMe ?? false;
-        isNowFollowing = !prevStatus;
+        isNowFollowing = optimisticStatus;
       }
 
-      setUsers((prev) =>
-        prev.map((u) => {
-          const uId = u.id || u._id || u.userId || u.targetUserId;
-          if (String(uId) === String(targetUserId)) {
-            return {
-              ...u,
-              isFollowing: isNowFollowing,
-              following: isNowFollowing,
-              isFollowedByMe: isNowFollowing,
-            };
-          }
-          return u;
-        })
-      );
-
-      if (onFollowStatusChange) {
-        onFollowStatusChange(targetUserId, isNowFollowing);
+      if (isNowFollowing !== optimisticStatus) {
+        setUsers((prev) =>
+          prev.map((u) => {
+            const uId = u.id || u._id || u.userId || u.targetUserId;
+            if (String(uId) === String(targetUserId)) {
+              return {
+                ...u,
+                isFollowing: isNowFollowing,
+                following: isNowFollowing,
+                isFollowedByMe: isNowFollowing,
+              };
+            }
+            return u;
+          })
+        );
+        if (onFollowStatusChange) {
+          onFollowStatusChange(targetUserId, isNowFollowing);
+        }
       }
+
       if (!isNowFollowing && onUnfollowSuccess) {
         onUnfollowSuccess(targetUserId);
       }
     } catch (err) {
       console.error(`Follow error in UserListModal (${type}):`, err);
+      // Rollback list
       setUsers(previousUsers);
+      // Rollback parent counters and store
+      if (onFollowStatusChange) {
+        onFollowStatusChange(targetUserId, prevStatus);
+      }
     } finally {
       setTogglingId(null);
     }
@@ -173,9 +184,6 @@ function UserListModal({
   const ariaLabel = isFollowingType ? "Close following modal" : "Close followers modal";
 
   const renderFollowButtonContent = (isPending, isUserFollowing, isFollower) => {
-    if (isPending) {
-      return <Loader2 size={13} className="animate-spin" />;
-    }
     if (isUserFollowing) {
       return (
         <>
