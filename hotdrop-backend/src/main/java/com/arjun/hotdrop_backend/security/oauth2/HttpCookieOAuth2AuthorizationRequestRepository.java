@@ -1,18 +1,29 @@
 package com.arjun.hotdrop_backend.security.oauth2;
 
+import com.arjun.hotdrop_backend.entity.User;
+import com.arjun.hotdrop_backend.repository.UserRepo;
+import com.arjun.hotdrop_backend.service.JwtService;
+import com.arjun.hotdrop_backend.service.TokenBlacklistService;
+import com.arjun.hotdrop_backend.service.impl.OAuth2AccountServiceImpl;
 import com.arjun.hotdrop_backend.utils.CookieUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.stereotype.Component;
 
 import java.io.*;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -33,6 +44,27 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
 
     @Value("${FRONTEND_URL:http://localhost:5173}")
     private String frontendUrl;
+
+    private final RedisTemplate<String, String> redisTemplate;
+    private final JwtService jwtService;
+    private final UserRepo userRepo;
+    private final TokenBlacklistService tokenBlacklistService;
+
+    public HttpCookieOAuth2AuthorizationRequestRepository() {
+        this(null, null, null, null);
+    }
+
+    @Autowired
+    public HttpCookieOAuth2AuthorizationRequestRepository(
+            RedisTemplate<String, String> redisTemplate,
+            JwtService jwtService,
+            UserRepo userRepo,
+            TokenBlacklistService tokenBlacklistService) {
+        this.redisTemplate = redisTemplate;
+        this.jwtService = jwtService;
+        this.userRepo = userRepo;
+        this.tokenBlacklistService = tokenBlacklistService;
+    }
 
     private boolean isSecure(HttpServletRequest request) {
         return (request != null && request.isSecure()) ||
@@ -57,6 +89,30 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
             return;
         }
 
+        // Rule A: Reject account linking initiation while logged in
+        boolean isLinkAction = request != null && "link".equalsIgnoreCase(request.getParameter("action"));
+        boolean authenticated = isAuthenticatedUser(request);
+
+        if (isLinkAction || authenticated) {
+            log.warn("OAuth2 account linking rejected: initiating linking while authenticated or via action=link is prohibited.");
+            if (redisTemplate != null) {
+                redisTemplate.delete(OAuth2AccountServiceImpl.LINK_INTENT_PREFIX + authorizationRequest.getState());
+                redisTemplate.delete(OAuth2AccountServiceImpl.LINK_UNAUTHORIZED_PREFIX + authorizationRequest.getState());
+            }
+            throw new org.springframework.security.oauth2.core.OAuth2AuthenticationException(
+                    new org.springframework.security.oauth2.core.OAuth2Error("linking_prohibited",
+                            "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page.",
+                            null),
+                    "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page."
+            );
+        }
+
+        // Rule C: Ensure unauthenticated login requests do not inherit stale linking intent from previous sessions
+        if (redisTemplate != null) {
+            redisTemplate.delete(OAuth2AccountServiceImpl.LINK_INTENT_PREFIX + authorizationRequest.getState());
+            redisTemplate.delete(OAuth2AccountServiceImpl.LINK_UNAUTHORIZED_PREFIX + authorizationRequest.getState());
+        }
+
         String serialized = serialize(authorizationRequest);
         ResponseCookie cookie = ResponseCookie.from(OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, serialized)
                 .path("/")
@@ -66,6 +122,47 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
                 .secure(isSecure(request))
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    private boolean isAuthenticatedUser(HttpServletRequest request) {
+        String token = CookieUtils.extractCookie(request, "accessToken");
+        if (token == null || token.isBlank()) {
+            String authHeader = request != null ? request.getHeader("Authorization") : null;
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                token = authHeader.substring(7).trim();
+            }
+        }
+
+        if (token != null && !token.isBlank() && jwtService != null && userRepo != null) {
+            boolean blacklisted = tokenBlacklistService != null && tokenBlacklistService.isTokenBlacklisted(token);
+            if (!blacklisted && jwtService.validateJwtToken(token)) {
+                String hotdropId = jwtService.extractHotdropId(token);
+                if (hotdropId != null && !hotdropId.isBlank()) {
+                    Optional<User> userOpt = userRepo.findByHotdropId(hotdropId);
+                    if (userOpt.isPresent() && !userOpt.get().isBanned()) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        if (SecurityContextHolder.getContext().getAuthentication() != null) {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth.isAuthenticated() && auth.getName() != null && !auth.getName().isBlank()
+                    && !"anonymousUser".equalsIgnoreCase(auth.getName())) {
+                if (userRepo != null) {
+                    Optional<User> userOpt = userRepo.findByHotdropId(auth.getName());
+                    return userOpt.isPresent() && !userOpt.get().isBanned();
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Deprecated
+    public OAuth2AuthorizationRequest removeAuthorizationRequest(HttpServletRequest request) {
+        return this.loadAuthorizationRequest(request);
     }
 
     @Override

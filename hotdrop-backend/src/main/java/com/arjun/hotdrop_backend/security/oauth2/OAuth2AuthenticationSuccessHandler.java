@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -42,10 +43,20 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             return;
         }
 
-        CustomOAuth2User customOAuth2User = resolveCustomOAuth2User(authentication);
+        CustomOAuth2User customOAuth2User = resolveCustomOAuth2User(authentication, request);
         String targetUrl;
 
-        if (customOAuth2User.getFlowStatus() == OAuthFlowStatus.AUTHENTICATED) {
+        if (customOAuth2User.getFlowStatus() == OAuthFlowStatus.LINK_SUCCESS) {
+            AuthProvider provider = customOAuth2User.getOAuth2UserInfo() != null
+                    ? customOAuth2User.getOAuth2UserInfo().getProvider()
+                    : AuthProvider.GOOGLE;
+            targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
+                    .queryParam("action", "linked")
+                    .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
+                    .build().toUriString();
+            log.info("OAuth2 account linking successful for user {}. Redirecting to frontend settings.",
+                    customOAuth2User.getUser().getHotdropId());
+        } else if (customOAuth2User.getFlowStatus() == OAuthFlowStatus.AUTHENTICATED) {
             String code = oAuth2AccountService.createExchangeCode(customOAuth2User.getUser().getId());
             targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
                     .queryParam("code", code)
@@ -76,8 +87,9 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 
             targetUrl = UriComponentsBuilder.fromUriString(frontendUrl + "/oauth2/redirect")
                     .queryParam("action", "link_required")
-                    .queryParam("provider", provider.name().toLowerCase())
+                    .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
                     .queryParam("email", customOAuth2User.getOAuth2UserInfo().getEmail())
+                    .queryParam("token", token)
                     .build().toUriString();
 
             log.info("OAuth2 account linking required for email {}. Redirecting to link confirmation with secure cookie.",
@@ -88,7 +100,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
     }
 
-    private CustomOAuth2User resolveCustomOAuth2User(Authentication authentication) {
+    private CustomOAuth2User resolveCustomOAuth2User(Authentication authentication, HttpServletRequest request) {
         Object principal = authentication.getPrincipal();
 
         if (principal instanceof CustomOAuth2User customOAuth2User) {
@@ -112,14 +124,20 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                 }
             }
 
-            AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase());
+            AuthProvider provider = AuthProvider.valueOf(registrationId.toUpperCase(Locale.ROOT));
             OAuth2UserInfo userInfo = OAuth2UserInfoFactory.getOAuth2UserInfo(registrationId, attributes);
 
             if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
                 throw new IllegalStateException("Email not found from OAuth2 provider attributes.");
             }
 
-            CustomOAuth2User resolved = oAuth2AccountService.processOAuth2User(userInfo, provider);
+            String state = request != null ? request.getParameter("state") : null;
+            java.util.UUID linkingUserId = oAuth2AccountService.resolveLinkingUserId(state);
+
+            CustomOAuth2User resolved = (linkingUserId != null)
+                    ? oAuth2AccountService.processOAuth2User(userInfo, provider, linkingUserId)
+                    : oAuth2AccountService.processOAuth2User(userInfo, provider);
+
             if (principal instanceof OidcUser oidcUser) {
                 return new CustomOidcUser(resolved, oidcUser.getIdToken(), oidcUser.getUserInfo());
             }

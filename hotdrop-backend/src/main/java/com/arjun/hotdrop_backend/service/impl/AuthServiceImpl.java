@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -59,8 +60,8 @@ private final RefreshTokenService refreshTokenService;
     @Transactional
     @Override
     public UserResponseDto register(RegisterRequestDto registerRequestDto) {
-        String email = registerRequestDto.getEmail().trim().toLowerCase();
-        String hotdropId = registerRequestDto.getHotdropId().trim().toLowerCase();
+        String email = registerRequestDto.getEmail().trim().toLowerCase(Locale.ROOT);
+        String hotdropId = registerRequestDto.getHotdropId().trim().toLowerCase(Locale.ROOT);
 
         log.info("Processing registration for hotdropId: {} (email: {})", hotdropId, MaskUtils.maskEmail(email));
 
@@ -133,7 +134,7 @@ private final RefreshTokenService refreshTokenService;
             log.warn("Re-verification request received with empty email");
             return;
         }
-        String email = rawEmail.trim().toLowerCase();
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
         log.info("Processing re-verification email request for: {}", MaskUtils.maskEmail(email));
         Optional<User> existingUser = userRepo.findByEmail(email);
 
@@ -172,20 +173,44 @@ private final RefreshTokenService refreshTokenService;
     public String verifyEmail(String token) {
         log.info("Verifying email token.");
 
+        // 1. Attempt to extract email from the token
+        String email = null;
+        try {
+            email = jwtService.getEmailFromToken(token);
+        } catch (Exception e) {
+            log.warn("Could not extract email from token: {}", e.getMessage());
+        }
+
+        // 2. If the user associated with this token is already verified, return idempotent success!
+        if (email != null) {
+            Optional<User> existingUser = userRepo.findByEmail(email);
+            if (existingUser.isPresent() && existingUser.get().isEmailVerified()) {
+                log.info("Email verification check: User {} with email {} is already verified.",
+                        existingUser.get().getHotdropId(), MaskUtils.maskEmail(email));
+                return "Email is already verified.";
+            }
+        }
+
+        // 3. If user is not yet verified, validate token validity (expiration and signature)
         if (!jwtService.validateEmailToken(token)) {
             log.warn("Email verification failed: token is expired or invalid.");
             throw new IllegalArgumentException("Invalid or expired verification token.");
         }
 
+        // 4. Check if token was already used/blacklisted
         if (tokenBlacklistService.isTokenBlacklisted(token)) {
             log.warn("Email verification rejected: token already used.");
             throw new IllegalArgumentException("This verification link has already been used.");
         }
-        String email = jwtService.getEmailFromToken(token);
 
-        User user = userRepo.findByEmail(email)
+        if (email == null) {
+            email = jwtService.getEmailFromToken(token);
+        }
+
+        final String userEmail = email;
+        User user = userRepo.findByEmail(userEmail)
                 .orElseThrow(() -> {
-                    log.warn("Email verification failed: no user found for email: {}", MaskUtils.maskEmail(email));
+                    log.warn("Email verification failed: no user found for email: {}", MaskUtils.maskEmail(userEmail));
                     return new IllegalArgumentException("User not found.");
                 });
 
@@ -205,7 +230,7 @@ private final RefreshTokenService refreshTokenService;
     @Override
 
     public AuthResultDto login(LoginRequestDto loginRequestDto) {
-        String identifier = loginRequestDto.getHotdropIdOrEmail().trim().toLowerCase();
+        String identifier = loginRequestDto.getHotdropIdOrEmail().trim().toLowerCase(Locale.ROOT);
         log.info("User attempting login: {}", MaskUtils.maskIdentifier(identifier));
 
         User user = userRepo.findByHotdropId(identifier)

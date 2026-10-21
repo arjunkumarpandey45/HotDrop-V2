@@ -13,6 +13,10 @@ public interface OAuth2AccountService {
 
     CustomOAuth2User processOAuth2User(OAuth2UserInfo userInfo, AuthProvider provider);
 
+    CustomOAuth2User processOAuth2User(OAuth2UserInfo userInfo, AuthProvider provider, UUID linkingUserId);
+
+    UUID resolveLinkingUserId(String state);
+
     String createExchangeCode(UUID userId);
 
     String createLinkToken(OAuthLinkData linkData);
@@ -21,7 +25,11 @@ public interface OAuth2AccountService {
 
     AuthResultDto linkAccountWithPassword(String token, String password);
 
-    void unlinkAccount(String hotdropId, AuthProvider provider);
+    void unlinkAccount(String hotdropId, AuthProvider provider, String password);
+
+    default void unlinkAccount(String hotdropId, AuthProvider provider) {
+        unlinkAccount(hotdropId, provider, null);
+    }
 
     LinkedAccountsSummaryDto getLinkedAccountsSummary(String hotdropId);
 }

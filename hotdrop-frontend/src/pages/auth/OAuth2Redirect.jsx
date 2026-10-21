@@ -36,7 +36,12 @@ const OAuth2Redirect = () => {
         decodedError = error;
       }
       showErrorToast(decodedError || "Authentication failed");
-      navigate("/login", { replace: true });
+      const loggedIn = useAuthStore.getState().isLoggedIn;
+      if (loggedIn) {
+        navigate("/settings#auth-methods", { replace: true });
+      } else {
+        navigate("/login", { replace: true });
+      }
       return;
     }
 
@@ -76,10 +81,27 @@ const OAuth2Redirect = () => {
       return;
     }
 
-    if (action !== "link_required" && !code && !error) {
-      navigate("/login", { replace: true });
+    if (action === "linked") {
+      const formattedProvider = provider
+        ? provider.charAt(0).toUpperCase() + provider.slice(1).toLowerCase()
+        : "Google";
+      showSuccessToast(
+        "Account Connected",
+        `Successfully connected your ${formattedProvider} account!`
+      );
+      navigate("/settings#auth-methods", { replace: true });
+      return;
     }
-  }, [code, action, error, navigate, setUser, checkAuth]);
+
+    if (action !== "link_required" && !code && !error) {
+      const loggedIn = useAuthStore.getState().isLoggedIn;
+      if (loggedIn) {
+        navigate("/settings#auth-methods", { replace: true });
+      } else {
+        navigate("/login", { replace: true });
+      }
+    }
+  }, [code, action, error, navigate, setUser, checkAuth, provider]);
 
   const handleLinkSubmit = async (e) => {
     e.preventDefault();

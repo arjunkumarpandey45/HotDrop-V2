@@ -6,6 +6,7 @@ import com.arjun.hotdrop_backend.dto.LinkedAccountsSummaryDto;
 import com.arjun.hotdrop_backend.dto.LoginResponseDto;
 import com.arjun.hotdrop_backend.dto.OAuthExchangeRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthLinkRequestDto;
+import com.arjun.hotdrop_backend.dto.OAuthUnlinkRequestDto;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
 import com.arjun.hotdrop_backend.utils.CookieUtils;
@@ -23,6 +24,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -90,6 +92,7 @@ public class OAuth2Controller {
     @DeleteMapping("/users/oauth2/unlink/{provider}")
     public ResponseEntity<Map<String, String>> unlinkProvider(
             @PathVariable String provider,
+            @RequestBody(required = false) OAuthUnlinkRequestDto requestDto,
             @AuthenticationPrincipal UserDetails userDetails) {
         if (userDetails == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -97,12 +100,17 @@ public class OAuth2Controller {
 
         AuthProvider authProvider;
         try {
-            authProvider = AuthProvider.valueOf(provider.toUpperCase());
+            authProvider = AuthProvider.valueOf(provider.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", "Invalid authentication provider: " + provider));
         }
 
-        oAuth2AccountService.unlinkAccount(userDetails.getUsername(), authProvider);
+        String password = requestDto != null ? requestDto.getPassword() : null;
+        if (password != null) {
+            oAuth2AccountService.unlinkAccount(userDetails.getUsername(), authProvider, password);
+        } else {
+            oAuth2AccountService.unlinkAccount(userDetails.getUsername(), authProvider);
+        }
         return ResponseEntity.ok(Map.of("message", "Successfully disconnected " + authProvider.name()));
     }
 
