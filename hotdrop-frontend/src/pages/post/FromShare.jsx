@@ -26,6 +26,8 @@ import dp from "../../assets/dp.jpg";
 import { AnimatePresence } from "framer-motion";
 import { toast } from "react-toastify";
 
+const postShareCache = new Map();
+
 function FromShare() {
   const { postId } = useParams();
   const { user } = useAuthStore();
@@ -92,24 +94,42 @@ function FromShare() {
     if (!user) return setShowAuthModal(true);
 
     const targetId = postToLike.id || postToLike._id;
+    if (!targetId) return;
+
+    const prevLikedState = Boolean(postToLike.liked);
+    const prevLikeCount = postToLike.likeCount ?? 0;
+
+    const optimisticLiked = !prevLikedState;
+    const optimisticCount = Math.max(0, prevLikeCount + (optimisticLiked ? 1 : -1));
+
+    // Instant UI update
+    setPost((prev) => (prev ? {
+      ...prev,
+      likeCount: optimisticCount,
+      liked: optimisticLiked,
+    } : null));
 
     try {
       const res = await API.post(`/posts/like-post/${targetId}`);
       if (res.status === 200 || res.data?.statusCode === 200) {
         const payloadData = res.data?.data || res.data;
-        const newLikeCount = payloadData?.likeCount ?? (postToLike.likeCount + (postToLike.liked ? -1 : 1));
-        const newLikedState = payloadData?.liked ?? payloadData?.isLiked ?? !postToLike.liked;
+        const finalLikeCount = typeof payloadData?.likeCount === "number" ? payloadData.likeCount : optimisticCount;
+        const finalLiked = payloadData?.liked ?? payloadData?.isLiked ?? optimisticLiked;
 
-        setPost((prev) => ({
+        setPost((prev) => (prev ? {
           ...prev,
-          likeCount: newLikeCount,
-          liked: newLikedState,
-        }));
-
-        toast.success(newLikedState ? "Drop liked! ❤️" : "Unliked");
+          likeCount: finalLikeCount,
+          liked: finalLiked,
+        } : null));
+        toast.success(finalLiked ? "Drop liked! ❤️" : "Unliked");
       }
-
     } catch (error) {
+      // Rollback on error
+      setPost((prev) => (prev ? {
+        ...prev,
+        likeCount: prevLikeCount,
+        liked: prevLikedState,
+      } : null));
       if (error.response?.status !== 429) {
         showErrorToast(error.response?.data?.message || "Action failed");
       }

@@ -12,7 +12,8 @@ import {
   Calendar,
   CheckCircle2,
   Flame,
-  Users
+  Users,
+  Camera
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
 import { showErrorToast, showProfileUpdatedToast } from "../../toast/Toast";
@@ -474,18 +475,24 @@ function EditUserProfile() {
 
       const serverData = res.data?.user || res.data?.data || res.data || {};
 
+      const newAvatarUrl =
+        serverData.profileImageUrl ||
+        serverData.profilePicture ||
+        localUpdatedData.profileImageUrl ||
+        loggedInUser?.profileImageUrl ||
+        loggedInUser?.profilePicture;
+
       const updatedUserObj = {
         ...loggedInUser,
         ...localUpdatedData,
         ...serverData,
-        profileImageUrl:
-          serverData.profileImageUrl ||
-          serverData.profilePicture ||
-          localUpdatedData.profileImageUrl ||
-          loggedInUser?.profileImageUrl ||
-          loggedInUser?.profilePicture,
+        profileImageUrl: newAvatarUrl,
+        profilePicture: newAvatarUrl,
         updatedAt: Date.now(),
       };
+
+      profileCache.clear();
+      setSearchedUser((prev) => (prev ? { ...prev, ...updatedUserObj } : null));
 
       if (setUser) {
         setUser(updatedUserObj);
@@ -496,6 +503,10 @@ function EditUserProfile() {
 
       showProfileUpdatedToast("Profile details updated!");
       setShowEditModal(false);
+
+      if (serverData.hotdropId && serverData.hotdropId.toLowerCase() !== (loggedInUser?.hotdropId || "").toLowerCase()) {
+        navigate(`/user/userprofile/${serverData.hotdropId}`, { replace: true });
+      }
     } catch (err) {
       if (err.response?.status !== 429) {
         const errorData = err.response?.data;
@@ -663,9 +674,24 @@ function EditUserProfile() {
                     className="w-full h-full object-cover rounded-full group-hover:scale-110 transition duration-500"
                   />
                 </div>
-                <div className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white p-1 rounded-full shadow-lg border-2 border-white" title="Verified Creator">
-                  <CheckCircle2 size={14} className="fill-white text-blue-600" />
-                </div>
+                {isOwnProfile ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowEditModal(true);
+                    }}
+                    className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white p-1.5 rounded-full shadow-lg border-2 border-white active:scale-95 transition cursor-pointer z-30"
+                    title="Change profile picture"
+                    aria-label="Change profile picture"
+                  >
+                    <Camera size={13} />
+                  </button>
+                ) : (
+                  <div className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white p-1 rounded-full shadow-lg border-2 border-white" title="Verified Creator">
+                    <CheckCircle2 size={14} className="fill-white text-blue-600" />
+                  </div>
+                )}
               </button>
 
               <div className="hidden sm:flex items-center gap-2">

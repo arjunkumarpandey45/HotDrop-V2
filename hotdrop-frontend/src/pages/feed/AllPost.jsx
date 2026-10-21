@@ -238,54 +238,81 @@ function AllPost() {
       profilePicture: user?.profilePicture || user?.profileImageUrl,
     };
 
+    const prevLikedState = Boolean(
+      postToLike.liked ??
+      (postToLike.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)))
+    );
+    const prevLikeCount = postToLike.likeCount ?? postToLike.likes?.length ?? 0;
+    const prevLikes = postToLike.likes || [];
+
+    const optimisticLiked = !prevLikedState;
+    const optimisticCount = Math.max(0, prevLikeCount + (optimisticLiked ? 1 : -1));
+    const optimisticLikes = optimisticLiked
+      ? [currentUserObj, ...prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id))]
+      : prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id));
+
+    const applyOptimistic = (p) => {
+      const pId = p.id || p._id;
+      if (String(pId) === String(postId)) {
+        return {
+          ...p,
+          likeCount: optimisticCount,
+          liked: optimisticLiked,
+          likes: optimisticLikes,
+        };
+      }
+      return p;
+    };
+
+    // Instant UI update: turns red immediately and counter increments immediately
+    setPosts((prev) => prev.map(applyOptimistic));
+    setImagePost((prev) => (prev ? applyOptimistic(prev) : null));
+    setLikePost((prev) => (prev ? applyOptimistic(prev) : null));
+
     try {
       const res = await API.post(`/posts/like-post/${postId}`);
       if (res.status === 200 || res.data?.statusCode === 200) {
         const payloadData = res.data?.data || res.data;
-        const newLikeCount = payloadData?.likeCount ?? (postToLike.likeCount + (postToLike.liked ? -1 : 1));
-        const newLikedState = payloadData?.liked ?? payloadData?.isLiked ?? !postToLike.liked;
+        const finalLikeCount = typeof payloadData?.likeCount === "number" ? payloadData.likeCount : optimisticCount;
+        const finalLiked = payloadData?.liked ?? payloadData?.isLiked ?? optimisticLiked;
 
-        const updatePostFn = (p) => {
+        const applyFinal = (p) => {
           const pId = p.id || p._id;
           if (String(pId) === String(postId)) {
-            const existingLikes = p.likes || [];
-            const isAlreadyInLikes = existingLikes.some(
-              (l) => String(l.id || l._id || l) === String(user?.id || user?._id)
-            );
-
-            let updatedLikes = existingLikes;
-            if (newLikedState && !isAlreadyInLikes) {
-              updatedLikes = [currentUserObj, ...existingLikes];
-            } else if (!newLikedState) {
-              updatedLikes = existingLikes.filter(
-                (l) => String(l.id || l._id || l) !== String(user?.id || user?._id)
-              );
-            }
-
             return {
               ...p,
-              likeCount: newLikeCount,
-              liked: newLikedState,
-              likes: updatedLikes,
+              likeCount: finalLikeCount,
+              liked: finalLiked,
             };
           }
           return p;
         };
 
-        setPosts((prev) => prev.map(updatePostFn));
-
-        if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
-          setImagePost((prev) => (prev ? updatePostFn(prev) : null));
-        }
-
-        if (likePost && String(likePost.id || likePost._id) === String(postId)) {
-          setLikePost((prev) => (prev ? updatePostFn(prev) : null));
-        }
-
-        showLikeToast(newLikedState);
+        setPosts((prev) => prev.map(applyFinal));
+        setImagePost((prev) => (prev ? applyFinal(prev) : null));
+        setLikePost((prev) => (prev ? applyFinal(prev) : null));
+        showLikeToast(finalLiked);
       }
     } catch (err) {
-      console.error("Like error:", err);
+      console.error("Like error, rolling back:", err);
+      // Revert back immediately if error occurs
+      const rollback = (p) => {
+        const pId = p.id || p._id;
+        if (String(pId) === String(postId)) {
+          return {
+            ...p,
+            likeCount: prevLikeCount,
+            liked: prevLikedState,
+            likes: prevLikes,
+          };
+        }
+        return p;
+      };
+
+      setPosts((prev) => prev.map(rollback));
+      setImagePost((prev) => (prev ? rollback(prev) : null));
+      setLikePost((prev) => (prev ? rollback(prev) : null));
+
       if (err.response?.status === 401) {
         setShowAuthModal(true);
       } else if (err.response?.status !== 429) {

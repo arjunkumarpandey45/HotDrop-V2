@@ -65,6 +65,74 @@ const GITHUB_REGEX = /^(https?:\/\/)?(www\.)?github\.com\/[\w-]+\/?$/i;
 const LINKEDIN_REGEX = /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|company)\/[\w-]+\/?$/i;
 const LEETCODE_REGEX = /^(https?:\/\/)?(www\.)?leetcode\.com\/(u\/)?[\w-]+\/?$/i;
 
+
+const compressImageIfNeeded = async (file) => {
+  if (!file || !file.type || !file.type.startsWith("image/")) {
+    return file;
+  }
+  if (file.size <= 2 * 1024 * 1024) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        try {
+          const maxDim = 1200;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(file);
+                return;
+              }
+              const newFile = new File(
+                [blob],
+                (file.name || "profile.jpg").replace(/\.[^/.]+$/, ".jpg"),
+                { type: "image/jpeg", lastModified: Date.now() }
+              );
+              resolve(newFile);
+            },
+            "image/jpeg",
+            0.85
+          );
+        } catch (e) {
+          console.warn("Canvas compression failed, using original file:", e);
+          resolve(file);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      };
+      img.src = objectUrl;
+    } catch (e) {
+      console.warn("Image load failed, using original file:", e);
+      resolve(file);
+    }
+  });
+};
+
 function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
   const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({
@@ -111,11 +179,23 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
     }
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
+  const handleImageChange = async (e) => {
+    const file = e.target.files?.[0];
     if (file) {
-      setSelectedFile(file);
+      if (file.size > 15 * 1024 * 1024) {
+        showErrorToast("Please select an image smaller than 15MB");
+        e.target.value = "";
+        return;
+      }
+      try {
+        const compressed = await compressImageIfNeeded(file);
+        setSelectedFile(compressed);
+      } catch (err) {
+        console.warn("Image processing fallback:", err);
+        setSelectedFile(file);
+      }
     }
+    e.target.value = "";
   };
 
   const validateForm = () => {
@@ -220,9 +300,9 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 custom-scrollbar">
 
           <div className="flex flex-col items-center justify-center gap-2">
-            <div
-              className="relative group w-28 h-28 cursor-pointer select-none"
-              onClick={() => fileInputRef.current?.click()}
+            <label
+              htmlFor="edit-profile-avatar-input"
+              className="relative group w-28 h-28 cursor-pointer select-none block"
             >
               <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02]">
                 {preview ? (
@@ -245,27 +325,28 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 <Camera size={22} className="mb-0.5" />
                 <span className="text-[10px] font-semibold tracking-wide">Change</span>
               </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  fileInputRef.current?.click();
-                }}
-                className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition cursor-pointer"
+              <span
+                className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition cursor-pointer flex items-center justify-center"
                 title="Change profile picture"
                 aria-label="Change profile picture"
               >
                 <Camera size={14} />
-              </button>
+              </span>
               <input
+                id="edit-profile-avatar-input"
                 ref={fileInputRef}
                 type="file"
-                className="hidden"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
+                className="sr-only"
+                accept="image/*"
                 onChange={handleImageChange}
               />
-            </div>
-            <p className="text-xs font-medium text-slate-400">Click picture to update</p>
+            </label>
+            <label
+              htmlFor="edit-profile-avatar-input"
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline"
+            >
+              Tap or click picture to update
+            </label>
           </div>
 
           <div className="space-y-5">

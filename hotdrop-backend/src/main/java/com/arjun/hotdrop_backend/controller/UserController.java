@@ -3,6 +3,13 @@ package com.arjun.hotdrop_backend.controller;
 import com.arjun.hotdrop_backend.annotation.RateLimited;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.service.UserService;
+import com.arjun.hotdrop_backend.config.CookieProperties;
+import com.arjun.hotdrop_backend.entity.RefreshToken;
+import com.arjun.hotdrop_backend.service.JwtService;
+import com.arjun.hotdrop_backend.service.RefreshTokenService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 import com.arjun.hotdrop_backend.utils.ResponseHandler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +40,9 @@ import java.util.UUID;
 @Tag(name = "User Management", description = "Endpoints for user profile, followings, and settings")
 public class UserController {
    private final UserService userService;
+   private final JwtService jwtService;
+   private final RefreshTokenService refreshTokenService;
+   private final CookieProperties cookieProperties;
 
    @InitBinder
    public void initBinder(WebDataBinder binder) {
@@ -143,30 +153,68 @@ public class UserController {
    }
 
    private ResponseEntity<ApiResponse<UserResponseDto>> processProfileUpdate(
-           UUID userIdFromParams,
-           ProfileUpdateRequestDto requestDto,
-           UserDetails userDetails) {
-      if (userDetails == null) {
-         log.warn("Cannot update profile: user is not authenticated or token missing.");
-         return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
-      }
+            UUID userIdFromParams,
+            ProfileUpdateRequestDto requestDto,
+            UserDetails userDetails) {
+       if (userDetails == null) {
+          log.warn("Cannot update profile: user is not authenticated or token missing.");
+          return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
+       }
 
-      String currentHotdropId = userDetails.getUsername();
-      log.info("Updating profile for user ID: {} by: {}", userIdFromParams, MaskUtils.maskIdentifier(currentHotdropId));
+       String currentHotdropId = userDetails.getUsername();
+       log.info("Updating profile for user ID: {} by: {}", userIdFromParams, MaskUtils.maskIdentifier(currentHotdropId));
 
-      UserResponseDto updatedProfile = userService.updateProfileDetails(
-              userIdFromParams,
-              currentHotdropId,
-              requestDto
-      );
-      log.info("Updated profile for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
+       UserResponseDto updatedProfile = userService.updateProfileDetails(
+               userIdFromParams,
+               currentHotdropId,
+               requestDto
+       );
+       log.info("Updated profile for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
 
-      return ResponseHandler.generateResponse(
-              HttpStatus.OK,
-              "Profile updated successfully! ✨",
-              updatedProfile
-      );
-   }
+       String newHotdropId = updatedProfile != null ? updatedProfile.getHotdropId() : null;
+       boolean hotdropIdChanged = (newHotdropId != null && !newHotdropId.equalsIgnoreCase(currentHotdropId));
+
+       var responseBuilder = ResponseEntity.ok();
+
+       if (hotdropIdChanged && jwtService != null && refreshTokenService != null && cookieProperties != null) {
+          log.info("Hotdrop ID changed from {} to {}. Generating new session tokens and cookies.",
+                  MaskUtils.maskIdentifier(currentHotdropId), MaskUtils.maskIdentifier(newHotdropId));
+
+          try {
+             String newAccessToken = jwtService.generateTokenFromHotdropId(newHotdropId);
+             RefreshToken newRefreshToken = refreshTokenService.createRefreshToken(newHotdropId);
+
+             ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
+                     .httpOnly(true)
+                     .secure(cookieProperties.isSecure())
+                     .path("/")
+                     .maxAge(15 * 60)
+                     .sameSite(cookieProperties.getSameSite())
+                     .build();
+
+             ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken.getToken())
+                     .httpOnly(true)
+                     .secure(cookieProperties.isSecure())
+                     .path("/")
+                     .maxAge(30 * 24 * 60 * 60)
+                     .sameSite(cookieProperties.getSameSite())
+                     .build();
+
+             responseBuilder.header(HttpHeaders.SET_COOKIE, newAccessCookie.toString());
+             responseBuilder.header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString());
+          } catch (Exception e) {
+             log.error("Failed to re-issue auth cookies after hotdropId change: {}", e.getMessage(), e);
+          }
+       }
+
+       ApiResponse<UserResponseDto> responseBody = ApiResponse.<UserResponseDto>builder()
+               .statusCode(HttpStatus.OK.value())
+               .message("Profile updated successfully! ✨")
+               .data(updatedProfile)
+               .build();
+
+       return responseBuilder.body(responseBody);
+    }
 
    @GetMapping("/me")
    @Operation(summary = "Get current authenticated user profile")

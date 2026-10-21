@@ -180,6 +180,7 @@ function UserPost({
     }
 
     const postId = postToLike.id || postToLike._id;
+    if (!postId) return;
 
     const currentUserObj = {
       id: user?.id || user?._id,
@@ -188,66 +189,118 @@ function UserPost({
       profilePicture: user?.profilePicture || user?.profileImageUrl,
     };
 
+    const prevLikedState = Boolean(
+      postToLike.liked ??
+      (postToLike.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)))
+    );
+    const prevLikeCount = postToLike.likeCount ?? postToLike.likes?.length ?? 0;
+    const prevLikes = postToLike.likes || [];
+
+    const optimisticLiked = !prevLikedState;
+    const optimisticCount = Math.max(0, prevLikeCount + (optimisticLiked ? 1 : -1));
+    const optimisticLikes = optimisticLiked
+      ? [currentUserObj, ...prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id))]
+      : prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id));
+
+    const applyOptimistic = (p) => {
+      const pId = p.id || p._id;
+      if (String(pId) === String(postId)) {
+        return {
+          ...p,
+          likeCount: optimisticCount,
+          liked: optimisticLiked,
+          likes: optimisticLikes,
+        };
+      }
+      return p;
+    };
+
+    useAuthStore.setState((state) => ({
+      userPosts: (state.userPosts || []).map(applyOptimistic),
+      user: state.user
+        ? {
+            ...state.user,
+            posts: (state.user.posts || []).map(applyOptimistic),
+          }
+        : null,
+    }));
+    if (imagePost && (imagePost.id || imagePost._id) === postId) {
+      setImagePost((prev) => (prev ? applyOptimistic(prev) : null));
+    }
+    if (likePost && (likePost.id || likePost._id) === postId) {
+      setLikePost((prev) => (prev ? applyOptimistic(prev) : null));
+    }
+
     try {
       const res = await API.post(`/posts/like-post/${postId}`);
       if (res.status === 200 || res.data?.statusCode === 200) {
         const payloadData = res.data?.data || res.data;
-        const newLikeCount = payloadData?.likeCount ?? (postToLike.likeCount + (postToLike.liked ? -1 : 1));
-        const newLikedState = payloadData?.liked ?? payloadData?.isLiked ?? !postToLike.liked;
+        const finalLikeCount = typeof payloadData?.likeCount === "number" ? payloadData.likeCount : optimisticCount;
+        const finalLiked = payloadData?.liked ?? payloadData?.isLiked ?? optimisticLiked;
 
-        const updatePostFn = (p) => {
+        const applyFinal = (p) => {
           const pId = p.id || p._id;
-          if (pId === postId) {
-            const existingLikes = p.likes || [];
-            const isAlreadyInLikes = existingLikes.some(
-              (l) => String(l.id || l._id || l) === String(user?.id || user?._id)
-            );
-
-            let updatedLikes = existingLikes;
-            if (newLikedState && !isAlreadyInLikes) {
-              updatedLikes = [currentUserObj, ...existingLikes];
-            } else if (!newLikedState) {
-              updatedLikes = existingLikes.filter(
-                (l) => String(l.id || l._id || l) !== String(user?.id || user?._id)
-              );
-            }
-
+          if (String(pId) === String(postId)) {
             return {
               ...p,
-              likeCount: newLikeCount,
-              liked: newLikedState,
-              likes: updatedLikes,
+              likeCount: finalLikeCount,
+              liked: finalLiked,
             };
           }
           return p;
         };
 
         useAuthStore.setState((state) => ({
-          userPosts: (state.userPosts || []).map(updatePostFn),
+          userPosts: (state.userPosts || []).map(applyFinal),
           user: state.user
             ? {
                 ...state.user,
-                posts: (state.user.posts || []).map(updatePostFn),
+                posts: (state.user.posts || []).map(applyFinal),
               }
             : null,
         }));
-
         if (imagePost && (imagePost.id || imagePost._id) === postId) {
-          setImagePost((prev) => ({
-            ...prev,
-            likeCount: newLikeCount,
-            liked: newLikedState,
-            likes: newLikedState
-              ? [currentUserObj, ...(prev.likes || [])]
-              : (prev.likes || []).filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id)),
-          }));
+          setImagePost((prev) => (prev ? applyFinal(prev) : null));
         }
-
-        showLikeToast(newLikedState);
+        if (likePost && (likePost.id || likePost._id) === postId) {
+          setLikePost((prev) => (prev ? applyFinal(prev) : null));
+        }
+        showLikeToast(finalLiked);
       }
     } catch (error) {
-      console.error("Like error:", error);
-      if (error.response?.status !== 429) {
+      console.error("Like error in UserPost, rolling back:", error);
+      const rollback = (p) => {
+        const pId = p.id || p._id;
+        if (String(pId) === String(postId)) {
+          return {
+            ...p,
+            likeCount: prevLikeCount,
+            liked: prevLikedState,
+            likes: prevLikes,
+          };
+        }
+        return p;
+      };
+
+      useAuthStore.setState((state) => ({
+        userPosts: (state.userPosts || []).map(rollback),
+        user: state.user
+          ? {
+              ...state.user,
+              posts: (state.user.posts || []).map(rollback),
+            }
+          : null,
+      }));
+      if (imagePost && (imagePost.id || imagePost._id) === postId) {
+        setImagePost((prev) => (prev ? rollback(prev) : null));
+      }
+      if (likePost && (likePost.id || likePost._id) === postId) {
+        setLikePost((prev) => (prev ? rollback(prev) : null));
+      }
+
+      if (error.response?.status === 401) {
+        setShowAuthModal(true);
+      } else if (error.response?.status !== 429) {
         showErrorToast(error.response?.data?.message || "Failed to update like status");
       }
     }

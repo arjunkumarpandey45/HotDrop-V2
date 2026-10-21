@@ -285,9 +285,10 @@ function DeveloperAnalytics() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // Refresh stats whenever user or handle changes
+    cachedAnalyticsStats = null;
     fetchStats();
-  }, [fetchStats]);
+  }, [fetchStats, user?.hotdropId, user?.id]);
 
   const technologiesList = useMemo(() => {
     if (!stats?.topTechnologies) return [];

@@ -280,46 +280,86 @@ function SearchPage() {
       profilePicture: user.profilePicture || user.profileImageUrl 
     };
 
+    const prevLikedState = Boolean(
+      postToLike.liked ??
+      (postToLike.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)))
+    );
+    const prevLikeCount = postToLike.likeCount ?? postToLike.likes?.length ?? 0;
+    const prevLikes = postToLike.likes || [];
+
+    const optimisticLiked = !prevLikedState;
+    const optimisticCount = Math.max(0, prevLikeCount + (optimisticLiked ? 1 : -1));
+    const optimisticLikes = optimisticLiked
+      ? [currentUserObj, ...prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id))]
+      : prevLikes.filter((l) => String(l.id || l._id || l) !== String(user?.id || user?._id));
+
+    const applyOptimistic = (p) => {
+      const pId = p.id || p._id;
+      if (String(pId) === String(postId)) {
+        return { 
+          ...p, 
+          likes: optimisticLikes, 
+          likeCount: optimisticCount,
+          liked: optimisticLiked
+        };
+      }
+      return p;
+    };
+
+    setPosts((prev) => prev.map(applyOptimistic));
+    if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
+      setImagePost((prev) => (prev ? applyOptimistic(prev) : null));
+    }
+
     try {
       const res = await API.post(`/posts/like-post/${postId}`);
-
       if (res.status === 200 || res.data?.statusCode === 200) {
         const payloadData = res.data?.data || res.data;
-        const isLiked = payloadData?.liked ?? payloadData?.isLiked ?? !postToLike.liked;
+        const finalLiked = payloadData?.liked ?? payloadData?.isLiked ?? optimisticLiked;
+        const finalLikeCount = typeof payloadData?.likeCount === "number" ? payloadData.likeCount : optimisticCount;
 
-        const updateFn = (prev) => prev.map((p) => {
+        const applyFinal = (p) => {
           const pId = p.id || p._id;
           if (String(pId) === String(postId)) {
-            const filtered = (p.likes || []).filter((l) => String(l.id || l._id || l) !== String(user.id || user._id));
-            const updatedLikes = isLiked ? [currentUserObj, ...filtered] : filtered;
-            const newLikeCount = typeof payloadData?.likeCount === "number"
-              ? payloadData.likeCount
-              : Math.max(0, (p.likeCount ?? 0) + (isLiked ? 1 : -1));
-
-            return { 
-              ...p, 
-              likes: updatedLikes, 
-              likeCount: newLikeCount,
-              liked: isLiked
+            return {
+              ...p,
+              likeCount: finalLikeCount,
+              liked: finalLiked,
             };
           }
           return p;
-        });
+        };
 
-        setPosts(updateFn);
-
+        setPosts((prev) => prev.map(applyFinal));
         if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
-          setImagePost((prev) => (prev ? updateFn(prev) : null));
+          setImagePost((prev) => (prev ? applyFinal(prev) : null));
         }
-
-        showLikeToast(isLiked);
+        showLikeToast(finalLiked);
       }
     } catch (err) { 
-      console.error("Like error on SearchPage:", err);
+      console.error("Like error on SearchPage, rolling back:", err);
+      const rollback = (p) => {
+        const pId = p.id || p._id;
+        if (String(pId) === String(postId)) {
+          return {
+            ...p,
+            likeCount: prevLikeCount,
+            liked: prevLikedState,
+            likes: prevLikes,
+          };
+        }
+        return p;
+      };
+
+      setPosts((prev) => prev.map(rollback));
+      if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
+        setImagePost((prev) => (prev ? rollback(prev) : null));
+      }
+
       if (err.response?.status === 401) {
         setShowAuthModal(true);
       } else if (err.response?.status !== 429) {
-        showErrorToast(err.response?.data?.message || "Action failed"); 
+        showErrorToast(err.response?.data?.message || "Action failed");
       }
     }
   };

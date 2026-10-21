@@ -7,6 +7,9 @@ import com.arjun.hotdrop_backend.dto.UserResponseDto;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.service.UserService;
+import com.arjun.hotdrop_backend.service.JwtService;
+import com.arjun.hotdrop_backend.service.RefreshTokenService;
+import com.arjun.hotdrop_backend.config.CookieProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +49,15 @@ class UserControllerTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private JwtService jwtService;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private CookieProperties cookieProperties;
 
     @InjectMocks
     private UserController userController;

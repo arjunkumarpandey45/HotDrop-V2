@@ -15,11 +15,27 @@ export const useAuthStore = create((set, get) => ({
   hasInitializedAuth: false, 
 
   setUser: (updatedUser) =>
-    set((state) => ({
-      user: state.user ? { ...state.user, ...updatedUser } : updatedUser,
-      isLoggedIn: Boolean(updatedUser),
-      isCheckingAuth: false,
-    })),
+    set((state) => {
+      if (!updatedUser) {
+        return { user: null, isLoggedIn: false, isCheckingAuth: false };
+      }
+      const mergedUser = state.user ? { ...state.user, ...updatedUser } : { ...updatedUser };
+      const resolvedAvatar =
+        updatedUser.profileImageUrl ||
+        updatedUser.profilePicture ||
+        mergedUser.profileImageUrl ||
+        mergedUser.profilePicture ||
+        null;
+      if (resolvedAvatar) {
+        mergedUser.profileImageUrl = resolvedAvatar;
+        mergedUser.profilePicture = resolvedAvatar;
+      }
+      return {
+        user: mergedUser,
+        isLoggedIn: true,
+        isCheckingAuth: false,
+      };
+    }),
 
   updatePostCountLocally: (newPost = null) => {
     set((state) => {
@@ -131,7 +147,13 @@ export const useAuthStore = create((set, get) => ({
       const postsData = payload?.posts || userData?.posts || [];
 
       if (userData && (userData.id || userData._id || userData.hotdropId)) {
-        const fullUserObj = { ...userData, posts: postsData };
+        const resolvedAvatar = userData.profileImageUrl || userData.profilePicture || null;
+        const fullUserObj = {
+          ...userData,
+          profileImageUrl: resolvedAvatar,
+          profilePicture: resolvedAvatar,
+          posts: postsData,
+        };
         set({
           user: fullUserObj,
           userPosts: postsData,
