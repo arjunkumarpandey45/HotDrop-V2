@@ -13,6 +13,8 @@ import {
   Bell,
   Settings,
   BarChart3,
+  Mail,
+  Flame,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -637,17 +639,119 @@ const Navbar = () => {
 
           <nav className="space-y-1.5 mt-4 flex-1">
             <Link
-              to="/"
+              to={isLoggedIn ? "/" : "/feed"}
               onClick={() => setIsSidebarOpen(false)}
               className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
-                isActive("/") ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                isActive("/") || isActive("/feed") ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               <Notebook className="h-5 w-5" /> Global Feed
             </Link>
 
-           
+            <Link
+              to="/why-hotdrop"
+              onClick={() => setIsSidebarOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                isActive("/why-hotdrop")
+                  ? "bg-orange-50 text-orange-600"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <Flame className="h-5 w-5 text-orange-500 fill-orange-500/20" />
+                <span>Why HotDrop?</span>
+              </div>
+              <span className="text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-lg">
+                About
+              </span>
+            </Link>
+
+            <Link
+              to="/contact"
+              onClick={() => setIsSidebarOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                isActive("/contact") || isActive("/contact-us")
+                  ? "bg-blue-50 text-blue-600"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <Mail className="h-5 w-5 text-blue-600" />
+                <span>Contact Us</span>
+              </div>
+              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg">
+                Support
+              </span>
+            </Link>
+
+            <Link
+              to="/analytics"
+              onClick={() => setIsSidebarOpen(false)}
+              className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                isActive("/analytics")
+                  ? "bg-indigo-50 text-indigo-600"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <BarChart3 className="h-5 w-5 text-indigo-600" />
+                <span>Analytics</span>
+              </div>
+              <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
+                Live
+              </span>
+            </Link>
+
+            <Link
+              to={isLoggedIn ? "/settings" : "/login"}
+              onClick={() => setIsSidebarOpen(false)}
+              className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                isActive("/settings") || isActive("/account-settings")
+                  ? "bg-blue-50 text-blue-600"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <Settings className="h-5 w-5 text-slate-500" />
+              <span>Account Settings</span>
+            </Link>
           </nav>
+
+          <div className="border-t border-slate-100 pt-3">
+            {isLoggedIn ? (
+              <Link
+                to={`/user/userprofile/${user?.hotdropId || user?.username}`}
+                onClick={() => setIsSidebarOpen(false)}
+                className="flex items-center gap-2.5 p-2 rounded-2xl bg-slate-50 border border-slate-100 hover:bg-slate-100 transition"
+              >
+                <img
+                  src={userAvatar}
+                  alt="avatar"
+                  className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200 shrink-0"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = dp;
+                  }}
+                />
+                <div className="flex flex-col min-w-0">
+                  <span className="truncate text-xs font-black text-slate-900">
+                    @{user?.hotdropId || user?.username}
+                  </span>
+                  <span className="truncate text-[10px] text-slate-400 font-medium">
+                    View Profile
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              <Link
+                to="/signup"
+                onClick={() => setIsSidebarOpen(false)}
+                className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>Join HotDrop</span>
+              </Link>
+            )}
+          </div>
         </div>
       </aside>
 

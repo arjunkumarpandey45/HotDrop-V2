@@ -67,6 +67,12 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
                 // Check if the current thread pinned addresses for this host
                 List<InetAddress> pinned = ConnectionPinningContext.getPinnedAddresses(host);
                 if (pinned != null && !pinned.isEmpty()) {
+                    for (InetAddress addr : pinned) {
+                        if (IpAddressClassifier.isProhibited(addr)) {
+                            throw new UnknownHostException("SSRF blocked: Hostname '" + host
+                                    + "' pinned to prohibited destination IP: " + addr.getHostAddress());
+                        }
+                    }
                     return pinned.toArray(new InetAddress[0]);
                 }
 

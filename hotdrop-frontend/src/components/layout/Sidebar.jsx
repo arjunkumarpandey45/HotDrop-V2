@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuthStore } from "../../store/useAuthStore";
 import { 
   Flame, 
   Sparkles, 
@@ -8,7 +9,6 @@ import {
   Heart,
   Code2,
   Terminal,
-  
 } from "lucide-react";
 
 const POPULAR_TAGS = [
@@ -29,8 +29,9 @@ const POPULAR_TAGS = [
 const Sidebar = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isLoggedIn } = useAuthStore();
 
-  const isHome = location.pathname === "/";
+  const isHome = location.pathname === "/" || location.pathname === "/feed";
 
   return (
     <aside className="space-y-4 select-none pb-4">
@@ -40,7 +41,7 @@ const Sidebar = () => {
         </h4>
         <nav className="space-y-1">
           <Link
-            to="/"
+            to={isLoggedIn ? "/" : "/feed"}
             className={`flex items-center justify-between px-3 py-2.5 rounded-2xl font-bold text-xs transition-colors ${
               isHome
                 ? "bg-blue-50 text-blue-600 font-black shadow-2xs"
@@ -52,8 +53,6 @@ const Sidebar = () => {
               <span>Global Feed</span>
             </div>
           </Link>
-
-        
         </nav>
       </div>
 

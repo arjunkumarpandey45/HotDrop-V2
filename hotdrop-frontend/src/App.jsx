@@ -1,6 +1,6 @@
 import './App.css';
 import 'react-toastify/dist/ReactToastify.css';
-import { createBrowserRouter, Outlet, RouterProvider, useLocation } from 'react-router-dom';
+import { createBrowserRouter, Outlet, RouterProvider, useLocation, Navigate, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import Signup from './pages/auth/Signup';
 import Verify from './pages/auth/Verify';
@@ -19,21 +19,66 @@ import SearchPage from './pages/search/SearchPage';
 import NotFoundPage from './pages/error/NotFoundPage';
 import DeveloperAnalytics from './pages/dashboard/DeveloperAnalytics';
 import AccountSettings from './pages/settings/AccountSettings';
+import ContactUs from './pages/contact/ContactUs';
+import WhyHotDrop from './pages/about/WhyHotDrop';
 import { useAuthStore, useUIStore } from './store/useAuthStore';
 import { Slide, ToastContainer } from 'react-toastify';
 
+const isExemptPath = (pathname) => {
+  return (
+    pathname === '/why-hotdrop' ||
+    pathname === '/about' ||
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname === '/contact' ||
+    pathname === '/contact-us' ||
+    pathname.startsWith('/posts/') ||
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/oauth2/') ||
+    pathname.startsWith('/verify') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/resend-verification')
+  );
+};
+
+const isPageReload = () => {
+  if (typeof window === 'undefined') return false;
+  const navEntries = window.performance?.getEntriesByType?.('navigation');
+  if (navEntries && navEntries.length > 0) {
+    return navEntries[0].type === 'reload';
+  }
+  return window.performance?.navigation?.type === 1;
+};
+
 function HomePage() {
+  const { isLoggedIn, isCheckingAuth } = useAuthStore();
+
+  if (isCheckingAuth) {
+    return (
+      <div className="flex h-[calc(100vh-4rem)] items-center justify-center bg-slate-50">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!isLoggedIn) {
+    return <Navigate to="/why-hotdrop" replace />;
+  }
+
   return <AllPost />;
 }
 
 function AppLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const checkAuth = useAuthStore((state) => state.checkAuth);
 
   const user = useAuthStore((state) => state.user);
+  const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
   const { isCreatePostOpen, closeCreatePost } = useUIStore();
 
-  const showNavbar = location.pathname === '/';
+  const showNavbar = location.pathname === '/' || location.pathname === '/feed';
 
   const isMyProfile =
     location.pathname === '/profile/me' ||
@@ -45,13 +90,27 @@ function AppLayout() {
     );
   const showBottomNav =
     location.pathname === '/' ||
+    location.pathname === '/feed' ||
     isMyProfile ||
     location.pathname === '/settings' ||
     location.pathname === '/account-settings';
 
   useEffect(() => {
     checkAuth();
-  }, []);
+  }, [checkAuth]);
+
+  useEffect(() => {
+    if (isCheckingAuth) return;
+
+    if (!isLoggedIn) {
+      const isReload = isPageReload();
+      const exempt = isExemptPath(location.pathname);
+
+      if ((isReload || location.pathname === '/') && !exempt) {
+        navigate('/why-hotdrop', { replace: true });
+      }
+    }
+  }, [isCheckingAuth, isLoggedIn, location.pathname, navigate]);
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden">
@@ -78,6 +137,10 @@ function App() {
           element: <HomePage />,
         },
         {
+          path: '/feed',
+          element: <AllPost />,
+        },
+        {
           path: '/search',
           element: <SearchPage />,
         },
@@ -96,6 +159,22 @@ function App() {
         {
           path: '/account-settings',
           element: <AccountSettings />,
+        },
+        {
+          path: '/why-hotdrop',
+          element: <WhyHotDrop />,
+        },
+        {
+          path: '/about',
+          element: <WhyHotDrop />,
+        },
+        {
+          path: '/contact',
+          element: <ContactUs />,
+        },
+        {
+          path: '/contact-us',
+          element: <ContactUs />,
         },
         {
           path: '/signup',
