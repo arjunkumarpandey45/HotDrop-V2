@@ -17,6 +17,7 @@ import {
 import { motion } from "framer-motion";
 import API from "../../api/Api";
 import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
+import { showErrorToast } from "../../toast/Toast";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -34,6 +35,13 @@ export default function Signup() {
   const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  const handleHotdropIdBlur = (e) => {
+    const val = e.target.value?.trim();
+    if (val && !/^[a-zA-Z0-9_]+$/.test(val)) {
+      showErrorToast("Only letters, digits, and _ can be used in hotdropId");
+    }
+  };
+
   const handleChange = (e) => {
     setFormData((prev) => ({
       ...prev,
@@ -43,6 +51,13 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const cleanHotdropId = formData.hotdropId?.trim();
+    if (cleanHotdropId && !/^[a-zA-Z0-9_]+$/.test(cleanHotdropId)) {
+      showErrorToast("Only letters, digits, and _ can be used in hotdropId");
+      setMessage("Only letters, digits, and _ can be used in hotdropId");
+      return;
+    }
 
     setLoading(true);
     setMessage("");
@@ -80,11 +95,10 @@ export default function Signup() {
       }, 1800);
     } catch (err) {
       setSuccess(false);
-      setMessage(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Something went wrong."
-      );
+      const errorData = err.response?.data;
+      const errMsg = errorData?.validationErrors?.hotdropId || errorData?.message || errorData?.error || "Something went wrong.";
+      setMessage(errMsg);
+      showErrorToast(errMsg);
     } finally {
       setLoading(false);
     }
@@ -105,10 +119,12 @@ export default function Signup() {
             <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
             <span>Join HotDrop</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 leading-tight">
-            <span className="text-orange-500">HOT</span>
-            <span className="text-blue-600">DROP</span>
-          </h1>
+          <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 leading-tight">
+              <span className="text-orange-500">HOT</span>
+              <span className="text-blue-600">DROP</span>
+            </h1>
+          </Link>
           <p className="mt-0.5 text-xs text-slate-500 font-medium">
             Create your developer profile and launch your projects to the world.
           </p>
@@ -203,6 +219,7 @@ export default function Signup() {
                           name="hotdropId"
                           value={formData.hotdropId}
                           onChange={handleChange}
+                          onBlur={handleHotdropIdBlur}
                           required
                           placeholder="dev_handle"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"

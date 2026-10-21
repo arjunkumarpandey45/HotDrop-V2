@@ -225,13 +225,15 @@ const getTechStyle = (rawTech, index = 0) => {
   };
 };
 
+let cachedAnalyticsStats = null;
+
 function DeveloperAnalytics() {
   const navigate = useNavigate();
   const { user, isLoggedIn } = useAuthStore();
   const { openCreatePost } = useUIStore();
 
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState(() => cachedAnalyticsStats);
+  const [loading, setLoading] = useState(() => !cachedAnalyticsStats);
   const [error, setError] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   
@@ -254,7 +256,7 @@ function DeveloperAnalytics() {
       const payload = res.data?.data || res.data;
 
       if (payload) {
-        setStats({
+        const statsObj = {
           totalDrops: Number(payload.totalDrops ?? 0),
           liveDrops: Number(payload.liveDrops ?? 0),
           deadDrops: Number(payload.deadDrops ?? 0),
@@ -262,7 +264,9 @@ function DeveloperAnalytics() {
           totalLikesReceived: Number(payload.totalLikesReceived ?? 0),
           totalCommentReceived: Number(payload.totalCommentReceived ?? payload.totalCommentsReceived ?? 0),
           topTechnologies: payload.topTechnologies || {},
-        });
+        };
+        cachedAnalyticsStats = statsObj;
+        setStats(statsObj);
       }
       if (showToast) {
         showDashboardRefreshedToast("Latest Data is here");

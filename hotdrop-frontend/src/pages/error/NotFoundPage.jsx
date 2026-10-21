@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { 
   Home, 
   Search, 
@@ -35,13 +35,13 @@ function NotFoundPage() {
 
       <div className="relative z-10 w-full max-w-md bg-blue-50/90 backdrop-blur-xl rounded-3xl border border-blue-200/90 shadow-[0_15px_40px_rgba(37,99,235,0.08)] p-5 sm:p-7 text-center space-y-4">
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-blue-200 shadow-2xs">
+        <Link to="/" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-blue-200 shadow-2xs transition active:scale-95 hover:opacity-85">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
           <span className="text-[11px] font-black uppercase tracking-widest text-slate-800 flex items-center gap-1">
             <span className="text-orange-500">HOT</span>
             <span className="text-blue-600">DROP</span>
           </span>
-        </div>
+        </Link>
 
         <div>
           <h1 className="text-5xl sm:text-7xl font-black tracking-tighter text-blue-600 leading-none drop-shadow-[0_4px_15px_rgba(37,99,235,0.15)]">

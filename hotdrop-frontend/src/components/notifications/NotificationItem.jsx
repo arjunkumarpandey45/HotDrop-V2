@@ -3,21 +3,7 @@ import { Heart, MessageCircle, UserPlus, Sparkles, ChevronRight, AlertCircle, Ch
 import dp from "../../assets/dp.jpg";
 import { useNotificationStore } from "../../store/useNotificationStore";
 
-const formatTimeAgo = (dateString) => {
-  if (!dateString) return "just now";
-  try {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffSec = Math.floor((now - date) / 1000);
-    if (diffSec < 60) return "just now";
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
-    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h`;
-    if (diffSec < 604800) return `${Math.floor(diffSec / 86400)}d`;
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  } catch {
-    return "just now";
-  }
-};
+import { formatNotificationTime } from "../../utils/dateUtils";
 
 const NotificationItem = ({ notification, onClose }) => {
   const navigate = useNavigate();
@@ -111,7 +97,7 @@ const NotificationItem = ({ notification, onClose }) => {
   const renderActivityText = () => {
     const normalizedType = (type || "").toUpperCase();
     const handle = senderHotdropId || "developer";
-    const time = formatTimeAgo(createdAt);
+    const time = formatNotificationTime(createdAt);
 
     if (normalizedType === "PROJECT_DEAD" || normalizedType === "PROJECT_LIVE") {
       return (

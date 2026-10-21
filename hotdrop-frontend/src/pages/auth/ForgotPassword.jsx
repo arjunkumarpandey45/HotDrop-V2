@@ -178,10 +178,12 @@ const ForgotPassword = () => {
         >
 
           <div className="mb-4 text-center">
-            <h1 className="mt-2 text-3xl font-black tracking-tight">
-              <span className="text-orange-500">HOT</span>
-              <span className="text-blue-600">DROP</span>
-            </h1>
+            <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+              <h1 className="mt-2 text-3xl font-black tracking-tight">
+                <span className="text-orange-500">HOT</span>
+                <span className="text-blue-600">DROP</span>
+              </h1>
+            </Link>
             <p className="mt-1 text-xs text-slate-500">
               {step === 1 ? "Reset your account password" : "Enter OTP and set your new password"}
             </p>

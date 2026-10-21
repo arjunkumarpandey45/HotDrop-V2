@@ -18,7 +18,7 @@ public class UserResponseDto {
     private String lastName;
     @NotBlank(message = "Hotdrop ID is required")
     @Size(min = 5, message = "Hotdrop ID must be at least 5 characters long")
-    @Pattern(regexp = "^[a-zA-Z0-9]+$", message = "Hotdrop ID can only contain letters and numbers")
+    @Pattern(regexp = "^[a-zA-Z0-9_]+$", message = "Only letters, digits, and _ can be used in hotdropId")
     private String hotdropId;
     private String email;
     private String bio;

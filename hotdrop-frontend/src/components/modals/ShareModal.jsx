@@ -1,4 +1,5 @@
 import  { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { X, Copy, Check, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { FaWhatsapp, FaXTwitter, FaLinkedin } from "react-icons/fa6";
@@ -39,10 +40,10 @@ function ShareModal({ post, onClose }) {
       />
       <div className="relative z-10 bg-white rounded-3xl w-full max-w-sm shadow-2xl border border-slate-100 p-6 animate-in zoom-in-95 duration-200">
 
-        <div className="absolute top-4 left-5 text-[10px] font-black tracking-widest uppercase">
+        <Link to="/" onClick={() => onClose?.()} className="absolute top-4 left-5 text-[10px] font-black tracking-widest uppercase cursor-pointer transition active:scale-95 hover:opacity-80">
           <span className="text-orange-500">HOT</span>
           <span className="text-blue-600">DROP</span>
-        </div>
+        </Link>
 
         <div className="flex justify-between items-center mb-4 pt-3">
           <h2 className="font-extrabold text-slate-900 text-base tracking-tight">

@@ -85,10 +85,12 @@ const Login = () => {
       <div className="relative z-10 w-full max-w-sm md:max-w-3xl lg:max-w-4xl">
         {/* Brand Header */}
         <div className="mb-6 text-center">
-          <h1 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900">
-            <span className="text-orange-500">HOT</span>
-            <span className="text-blue-600">DROP</span>
-          </h1>
+          <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900">
+              <span className="text-orange-500">HOT</span>
+              <span className="text-blue-600">DROP</span>
+            </h1>
+          </Link>
           <p className="mt-1.5 text-xs sm:text-sm text-slate-500 font-medium">
             Welcome back! Access your developer projects, deployments & analytics.
           </p>

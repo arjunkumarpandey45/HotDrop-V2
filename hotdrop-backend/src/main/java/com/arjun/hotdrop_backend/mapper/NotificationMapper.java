@@ -3,6 +3,7 @@ package com.arjun.hotdrop_backend.mapper;
 import com.arjun.hotdrop_backend.dto.NotificationResponseDto;
 import com.arjun.hotdrop_backend.entity.Notification;
 import org.springframework.stereotype.Component;
+import java.time.LocalDateTime;
 
 @Component
 public class NotificationMapper {
@@ -19,7 +20,7 @@ public class NotificationMapper {
                 .referenceId(notification.getReferenceId())
                 .shareUrl(postShareUrl)
                 .isRead(notification.isRead())
-                .createdAt(notification.getCreatedAt())
+                .createdAt(notification.getCreatedAt() != null ? notification.getCreatedAt() : LocalDateTime.now())
                 .build();
     }
 }

@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Service
@@ -45,6 +46,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .message(message)
                 .referenceId(referenceId)
                 .isRead(false)
+                .createdAt(LocalDateTime.now())
                 .build();
 
         Notification saved = notificationRepo.save(notification);

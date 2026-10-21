@@ -24,7 +24,7 @@ public class UserImageHistory {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "image_url", nullable = false)
+    @Column(name = "image_url", nullable = false, length = 1000)
     private String imageUrl;
     @Column(name = "public_id")
     private String publicId;

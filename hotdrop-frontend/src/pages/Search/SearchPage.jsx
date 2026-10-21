@@ -24,6 +24,8 @@ import API from "../../api/Api";
 import { AnimatePresence } from "framer-motion";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
 
+const searchResultsCache = new Map();
+
 function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get("q") || searchParams.get("query") || "";
@@ -33,8 +35,9 @@ function SearchPage() {
 
   const [searchInput, setSearchInput] = useState(query);
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [posts, setPosts] = useState([]); 
-  const [loading, setLoading] = useState(true);
+  const cachedSearch = query.trim() ? searchResultsCache.get(query.trim().toLowerCase()) : null;
+  const [posts, setPosts] = useState(() => cachedSearch?.posts || []); 
+  const [loading, setLoading] = useState(() => !cachedSearch && Boolean(query.trim()));
   const [commentText, setCommentText] = useState("");
   const [commentPost, setCommentPost] = useState(null);
   const [imagePost, setImagePost] = useState(null);
@@ -147,6 +150,7 @@ function SearchPage() {
         setHasMore(nextHasMore);
         hasMoreRef.current = nextHasMore;
         pageRef.current = pageNum;
+        if (q.trim()) { searchResultsCache.set(q.trim().toLowerCase(), { posts: uniqueNewPosts || chunkShuffled, page: pageNum, hasMore: nextHasMore }); }
       } else {
         if (pageNum === 0) setPosts([]);
         setHasMore(false);
@@ -178,10 +182,20 @@ function SearchPage() {
   }, [loading, fetchingMore, fetchSearchResults, query]);
 
   useEffect(() => {
+    const cached = query.trim() ? searchResultsCache.get(query.trim().toLowerCase()) : null;
+    if (cached) {
+      pageRef.current = cached.page;
+      hasMoreRef.current = cached.hasMore;
+      setHasMore(cached.hasMore);
+      if (searchContainerRef.current && cached.scrollTop) {
+        requestAnimationFrame(() => {
+          if (searchContainerRef.current) searchContainerRef.current.scrollTop = cached.scrollTop;
+        });
+      }
+      return;
+    }
     pageRef.current = 0;
     hasMoreRef.current = true;
-     
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setHasMore(true);
     isFetchingRef.current = false;
     fetchSearchResults(0, query);

@@ -210,9 +210,9 @@ public class UserServiceImpl implements UserService {
         log.info("Updating profile for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
 
         String hotdropId = requestDto.getHotdropId();
-        if (hotdropId != null && !hotdropId.isBlank() && !hotdropId.matches("^[a-zA-Z0-9]+$")) {
+        if (hotdropId != null && !hotdropId.isBlank() && !hotdropId.matches("^[a-zA-Z0-9_]+$")) {
             log.warn("Hotdrop ID contains invalid characters: {}", MaskUtils.maskIdentifier(hotdropId));
-            throw new IllegalArgumentException("Hotdrop ID can only contain letters and numbers");
+            throw new IllegalArgumentException("Only letters, digits, and _ can be used in hotdropId");
         }
         if (requestDto.getBio() != null && requestDto.getBio().trim().length() > 250) {
             log.warn("Bio exceeds 250 characters limit for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
@@ -259,15 +259,17 @@ public class UserServiceImpl implements UserService {
                             ? currentUser.getProfileImagePublicId()
                             : extractPublicIdFromUrl(currentUser.getProfileImageUrl());
 
-                    UserImageHistory historyRecord = UserImageHistory.builder()
-                            .user(currentUser)
-                            .imageUrl(currentUser.getProfileImageUrl())
-                            .publicId(existingPublicId)
-                            .changedAt(LocalDateTime.now())
-                            .build();
+                    if (existingPublicId != null) {
+                        UserImageHistory historyRecord = UserImageHistory.builder()
+                                .user(currentUser)
+                                .imageUrl(currentUser.getProfileImageUrl())
+                                .publicId(existingPublicId)
+                                .changedAt(LocalDateTime.now())
+                                .build();
 
-                    userImageHistoryRepo.save(historyRecord);
-                    log.info("Saved old profile picture for user: {}", MaskUtils.maskIdentifier(currentUser.getHotdropId()));
+                        userImageHistoryRepo.save(historyRecord);
+                        log.info("Saved old profile picture for user: {}", MaskUtils.maskIdentifier(currentUser.getHotdropId()));
+                    }
                 } catch (Exception e) {
                     log.error("Could not save old profile picture for user: {}", MaskUtils.maskIdentifier(currentUser.getHotdropId()), e);
                 }

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
 import { formatDistanceToNow } from "date-fns";
+import { parseServerDate } from "../../utils/dateUtils";
 import dp from "../../assets/dp.jpg";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect } from "react";
@@ -184,7 +185,7 @@ function ImageModal({
           render: error.response?.data?.message || "Failed to delete!",
           type: "error",
           isLoading: false,
-          autoClose: 2000,
+          autoClose: 1500,
         });
       }
     } finally {
@@ -391,7 +392,7 @@ function ImageModal({
                   </Link>
                   <span className="text-[10px] font-medium text-slate-400">
                     {livePost.createdAt ? (
-                      formatDistanceToNow(new Date(livePost.createdAt), { addSuffix: true })
+                      formatDistanceToNow(parseServerDate(livePost.createdAt) || new Date(), { addSuffix: true })
                     ) : (
                       "just now"
                     )}
@@ -399,10 +400,10 @@ function ImageModal({
                 </div>
               </div>
 
-                <div className="font-black text-xs tracking-wider uppercase select-none">
+                <Link to="/" onClick={() => onClose?.()} className="font-black text-xs tracking-wider uppercase select-none cursor-pointer transition active:scale-95 hover:opacity-80">
                   <span className="text-orange-500">HOT</span>
                   <span className="text-blue-600">DROP</span>
-                </div>
+                </Link>
               <div className="flex items-center ">
 
                 {isOwner && (
@@ -461,7 +462,7 @@ function ImageModal({
               </div>
 
               <div className="relative">
-                <p className="text-xs text-slate-900 font-bold leading-relaxed ">
+                <p className="text-xs text-slate-900 font-bold leading-relaxed whitespace-pre-wrap break-words">
                   {livePost.description && livePost.description.length > maxLength && !isExpanded
                     ? `${livePost.description.slice(0, maxLength)}...`
                     : livePost.description}

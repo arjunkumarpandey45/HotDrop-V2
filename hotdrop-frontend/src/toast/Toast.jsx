@@ -71,12 +71,10 @@ const toastConfig = {
   closeButton: false,
   pauseOnHover: true,
   draggable: true,
+  autoClose: 1500,
 };
 
-const getAutoCloseDuration = (msg = "", base = 3000) => {
-  if (!msg) return base;
-  return Math.max(base, Math.min(7000, msg.length * 85));
-};
+const getAutoCloseDuration = () => 1500;
 
 const showLikeToast = (isLiked = true) => {
   const msg = isLiked ? "Added to your liked drops" : "Removed from liked drops";
@@ -124,7 +122,7 @@ const showLikeToast = (isLiked = true) => {
           ? "border-rose-200/90 shadow-rose-900/10"
           : "border-slate-200/90 shadow-slate-900/10"
       } rounded-3xl shadow-2xl p-0 min-h-[54px]`,
-      autoClose: 2000,
+      autoClose: 1500,
     }
   );
 };
@@ -362,7 +360,7 @@ const showSuccessToastForLogout = () => {
     {
       ...toastConfig,
       className: "bg-white/95 backdrop-blur-xl border border-slate-300/90 rounded-3xl shadow-[0_20px_50px_rgba(15,23,42,0.18)] p-0 min-h-[56px]",
-      autoClose: 2200,
+      autoClose: 1500,
     }
   );
 };

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Lock, Eye, EyeOff, Loader2, Link2, ShieldCheck, ArrowRight } from "lucide-react";
 import api from "../../api/Api";
@@ -58,7 +58,7 @@ const OAuth2Redirect = () => {
           if (userData) {
             setUser(userData);
             if (typeof checkAuth === "function") {
-              await checkAuth();
+              await checkAuth(true);
             }
             showSuccessToast("Welcome to HotDrop", userData.hotdropId || userData.username || "User");
             navigate("/", { replace: true });
@@ -158,10 +158,12 @@ const OAuth2Redirect = () => {
           className="relative z-10 w-full max-w-md"
         >
           <div className="mb-5 text-center">
-            <h1 className="text-3xl font-black tracking-tight">
-              <span className="text-orange-500">HOT</span>
-              <span className="text-blue-600">DROP</span>
-            </h1>
+            <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+              <h1 className="text-3xl font-black tracking-tight">
+                <span className="text-orange-500">HOT</span>
+                <span className="text-blue-600">DROP</span>
+              </h1>
+            </Link>
             <p className="mt-1 text-xs text-slate-500">Secure Account Association</p>
           </div>
 

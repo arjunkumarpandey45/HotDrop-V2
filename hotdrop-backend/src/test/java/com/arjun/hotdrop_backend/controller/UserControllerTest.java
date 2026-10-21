@@ -228,7 +228,7 @@ class UserControllerTest {
                         .contentType(MediaType.MULTIPART_FORM_DATA))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.validationErrors.hotdropId").value("Hotdrop ID can only contain letters and numbers"));
+                .andExpect(jsonPath("$.validationErrors.hotdropId").value("Only letters, digits, and _ can be used in hotdropId"));
 
         verifyNoInteractions(userService);
     }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import {
   Heart,
@@ -32,8 +32,9 @@ function FromShare() {
   const navigate = useNavigate();
 
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [post, setPost] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedPost = postId ? postShareCache.get(postId) : null;
+  const [post, setPost] = useState(() => cachedPost || null);
+  const [loading, setLoading] = useState(() => !cachedPost);
   const [commentText, setCommentText] = useState("");
   const [commentPost, setCommentPost] = useState(null);
   const [likePost, setLikePost] = useState(null);
@@ -49,7 +50,7 @@ function FromShare() {
   useEffect(() => {
     const fetchSinglePost = async () => {
       try {
-        setLoading(true);
+        if (!postShareCache.has(postId)) { setLoading(true); }
         const shareUrl = postId;
 
         let postData = null;
@@ -66,6 +67,7 @@ function FromShare() {
             console.error("Fetch single post fallback error:", error_);
           }
         }
+        if (postId && postData) { postShareCache.set(postId, postData); }
         setPost(postData);
       } catch (error) {
         console.error("Fetch single post error:", error);
@@ -203,10 +205,10 @@ function FromShare() {
           >
             <ArrowLeft size={14} /> Back
           </button>
-          <div className="text-xs font-black tracking-widest uppercase select-none">
+          <Link to="/" className="text-xs font-black tracking-widest uppercase select-none cursor-pointer transition active:scale-95 hover:opacity-80">
             <span className="text-orange-500">Hot</span>
             <span className="text-blue-600">Drop</span>
-          </div>
+          </Link>
         </div>
 
         <div className="bg-white rounded-3xl p-3.5 border border-slate-200/80 shadow-2xl overflow-hidden flex flex-col">
@@ -384,7 +386,7 @@ function FromShare() {
               </div>
             </button>
 
-            <p className="text-xs text-slate-600 leading-relaxed font-normal mb-4">
+            <p className="text-xs text-slate-600 leading-relaxed font-normal mb-4 whitespace-pre-wrap break-words">
               {isExpanded ? post.description : `${post.description?.slice(0, maxLength)}`}
 
               {post.description && post.description.length > maxLength && (

@@ -97,7 +97,7 @@ export const useNotificationStore = create((set, get) => ({
     if (!notification) return;
 
     const isNotificationRead = Boolean(notification.isRead ?? notification.read ?? notification.is_read);
-    const normalized = { ...notification, isRead: isNotificationRead, read: isNotificationRead };
+    const normalized = { ...notification, isRead: isNotificationRead, read: isNotificationRead, createdAt: notification.createdAt || new Date().toISOString() };
 
     set((state) => {
       const exists = state.notifications.some((n) => n.id === notification.id);

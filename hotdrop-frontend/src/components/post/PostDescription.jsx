@@ -8,7 +8,7 @@ function PostDescription({ description }) {
 
   if (description.length <= maxLength) {
     return (
-      <p className="text-[12px] text-slate-800 pb-3 font-medium leading-relaxed">
+      <p className="text-[12px] text-slate-800 pb-3 font-medium leading-relaxed whitespace-pre-wrap break-words">
         {description}
       </p>
     );
@@ -16,7 +16,7 @@ function PostDescription({ description }) {
 
   return (
     <div className="relative pb-3">
-      <p className="text-[12px] text-slate-900 font-bold leading-relaxed">
+      <p className="text-[12px] text-slate-900 font-bold leading-relaxed whitespace-pre-wrap break-words">
         {isExpanded ? description : `${description.slice(0, maxLength)}...`}
         <button
           onClick={() => setIsExpanded(!isExpanded)}

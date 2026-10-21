@@ -11,7 +11,8 @@ export const useAuthStore = create((set, get) => ({
   user: null,
   userPosts: [],
   isLoggedIn: false,
-  isCheckingAuth: true, 
+  isCheckingAuth: true,
+  hasInitializedAuth: false, 
 
   setUser: (updatedUser) =>
     set((state) => ({
@@ -63,10 +64,11 @@ export const useAuthStore = create((set, get) => ({
         userPosts: postsData,
         isLoggedIn: true,
         isCheckingAuth: false,
+        hasInitializedAuth: true,
       });
 
       try {
-        await get().checkAuth();
+        await get().checkAuth(true);
       } catch {
         // Keep login session active even if me fetch fails
       }
@@ -87,10 +89,10 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
-  checkAuth: async () => {
+  checkAuth: async (force = false) => {
     const currentPath = window.location.pathname;
 
-    if (currentPath.startsWith("/oauth2/redirect")) {
+    if (!force && currentPath.startsWith("/oauth2/redirect")) {
       return;
     }
 
@@ -110,8 +112,12 @@ export const useAuthStore = create((set, get) => ({
       return;
     }
 
+    if (!force && get().hasInitializedAuth) {
+      return;
+    }
+
     if (get().isLoggedIn && get().user?.id) {
-      set({ isCheckingAuth: false });
+      set({ isCheckingAuth: false, hasInitializedAuth: true });
       return;
     }
 
@@ -131,6 +137,7 @@ export const useAuthStore = create((set, get) => ({
           userPosts: postsData,
           isLoggedIn: true,
           isCheckingAuth: false,
+          hasInitializedAuth: true,
         });
       } else {
         throw new Error("Invalid User Payload received");
@@ -142,6 +149,7 @@ export const useAuthStore = create((set, get) => ({
         userPosts: [],
         isLoggedIn: false,
         isCheckingAuth: false,
+        hasInitializedAuth: true,
       });
     }
   },
@@ -157,6 +165,7 @@ export const useAuthStore = create((set, get) => ({
         userPosts: [],
         isLoggedIn: false,
         isCheckingAuth: false,
+        hasInitializedAuth: true,
       });
     }
   },

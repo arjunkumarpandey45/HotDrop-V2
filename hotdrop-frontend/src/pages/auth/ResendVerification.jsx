@@ -100,10 +100,12 @@ const ResendVerification = () => {
               </span>
             </div>
 
-            <h1 className="text-3xl font-black tracking-tight">
-              <span className="text-orange-500">HOT</span>
-              <span className="text-blue-600">DROP</span>
-            </h1>
+            <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+              <h1 className="text-3xl font-black tracking-tight">
+                <span className="text-orange-500">HOT</span>
+                <span className="text-blue-600">DROP</span>
+              </h1>
+            </Link>
             <p className="mt-1 text-xs text-slate-500">
               {isSuccess
                 ? "Verification email has been dispatched"

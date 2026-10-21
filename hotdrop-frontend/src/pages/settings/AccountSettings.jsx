@@ -51,14 +51,16 @@ const calculatePasswordStrength = (pass) => {
   return { score: 4, label: "Strong", color: "bg-emerald-500", text: "text-emerald-600" };
 };
 
+let cachedAccountSummary = null;
+
 const AccountSettings = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isLoggedIn, isCheckingAuth, logout } = useAuthStore();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedAccountSummary);
   const [refreshing, setRefreshing] = useState(false);
-  const [summary, setSummary] = useState(null);
+  const [summary, setSummary] = useState(() => cachedAccountSummary);
   const [fetchError, setFetchError] = useState(null);
 
   // Set Password Form
@@ -98,13 +100,14 @@ const AccountSettings = () => {
       try {
         if (isRefresh) {
           setRefreshing(true);
-        } else {
+        } else if (!cachedAccountSummary) {
           setLoading(true);
         }
         setFetchError(null);
 
         const res = await API.get("/users/oauth2/accounts");
         const data = res.data?.data || res.data;
+        cachedAccountSummary = data;
         setSummary(data);
       } catch (err) {
         console.error("Failed to load account settings:", err);
@@ -807,12 +810,7 @@ const AccountSettings = () => {
                       <label className="text-xs font-bold text-slate-700">
                         Current Password
                       </label>
-                      <Link
-                        to="/auth/forgot-password"
-                        className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline sm:hidden"
-                      >
-                        Forgot Password?
-                      </Link>
+
                     </div>
                     <div className="relative">
                       <input

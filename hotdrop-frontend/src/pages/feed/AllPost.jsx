@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useFeedStore } from "../../store/useFeedStore";
 import { Flame } from "lucide-react";
 import Sidebar from "../../components/layout/Sidebar";
 import Sponser from "../../components/post/Sponser";
@@ -45,8 +46,8 @@ function AllPost() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [posts, setPosts] = useState([]); 
-  const [loading, setLoading] = useState(true);
+  const { posts, setPosts, page: storePage, hasMore: storeHasMore, isLoaded: feedIsLoaded, setScrollTop, scrollTop, setFeedState } = useFeedStore();
+  const [loading, setLoading] = useState(!feedIsLoaded);
   const [commentText, setCommentText] = useState("");
   const [commentPost, setCommentPost] = useState(null);
   const [likePost, setLikePost] = useState(null);
@@ -63,11 +64,11 @@ function AllPost() {
   };
 
   const [fetchingMore, setFetchingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(storeHasMore);
 
   const isFetchingRef = useRef(false);
-  const pageRef = useRef(0);
-  const hasMoreRef = useRef(true);
+  const pageRef = useRef(storePage);
+  const hasMoreRef = useRef(storeHasMore);
 
   const fetchGlobalFeed = useCallback(async (pageNum = 0, search = "") => {
     // If requesting next page and no more items, strictly abort
@@ -131,6 +132,7 @@ function AllPost() {
         setHasMore(nextHasMore);
         hasMoreRef.current = nextHasMore;
         pageRef.current = pageNum;
+        setFeedState({ page: pageNum, hasMore: nextHasMore, isLoaded: true });
       } else {
         if (pageNum === 0) setPosts([]);
         setHasMore(false);
@@ -166,13 +168,20 @@ function AllPost() {
   }, [loading, fetchingMore, fetchGlobalFeed]);
 
   useEffect(() => {
-    pageRef.current = 0;
-    hasMoreRef.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHasMore(true);
-    isFetchingRef.current = false;
-    fetchGlobalFeed(0);
-  }, [fetchGlobalFeed]);
+    if (!feedIsLoaded) {
+      pageRef.current = 0;
+      hasMoreRef.current = true;
+      setHasMore(true);
+      isFetchingRef.current = false;
+      fetchGlobalFeed(0);
+    } else if (feedContainerRef.current && scrollTop > 0) {
+      requestAnimationFrame(() => {
+        if (feedContainerRef.current) {
+          feedContainerRef.current.scrollTop = scrollTop;
+        }
+      });
+    }
+  }, [fetchGlobalFeed, feedIsLoaded]);
 
   const [sentinelNode, setSentinelNode] = useState(null);
 

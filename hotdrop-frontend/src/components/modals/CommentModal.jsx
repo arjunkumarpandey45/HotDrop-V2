@@ -108,7 +108,9 @@ function CommentModal({
         hour: "2-digit",
         minute: "2-digit",
       };
-      return new Date(dateString).toLocaleDateString("en-US", options);
+      const parsed = parseServerDate(dateString);
+      if (!parsed) return "just now";
+      return parsed.toLocaleDateString("en-US", options);
     } catch {
       return "just now";
     }

@@ -69,6 +69,11 @@ private final RefreshTokenService refreshTokenService;
         String email = registerRequestDto.getEmail().trim().toLowerCase(Locale.ROOT);
         String hotdropId = registerRequestDto.getHotdropId().trim().toLowerCase(Locale.ROOT);
 
+        if (!hotdropId.matches("^[a-zA-Z0-9_]+$")) {
+            log.warn("Registration rejected: HotdropId {} contains invalid characters", hotdropId);
+            throw new IllegalArgumentException("Only letters, digits, and _ can be used in hotdropId");
+        }
+
         log.info("Processing registration for hotdropId: {} (email: {})", hotdropId, MaskUtils.maskEmail(email));
 
         Optional<User> existingUserOpt = userRepo.findByEmail(email);

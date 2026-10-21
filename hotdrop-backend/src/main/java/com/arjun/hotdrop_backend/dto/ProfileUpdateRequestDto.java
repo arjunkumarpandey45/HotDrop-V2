@@ -26,7 +26,7 @@ public class ProfileUpdateRequestDto {
     private String lastName;
 
     @Schema(description = "Unique alphanumeric HotDrop ID", example = "arjun45", nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    @Pattern(regexp = "^$|^[a-zA-Z0-9]+$", message = "Hotdrop ID can only contain letters and numbers")
+    @Pattern(regexp = "^$|^[a-zA-Z0-9_]+$", message = "Only letters, digits, and _ can be used in hotdropId")
     @Size(max = 30, message = "Hotdrop ID cannot exceed 30 characters")
     private String hotdropId;
 

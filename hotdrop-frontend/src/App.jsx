@@ -1,6 +1,6 @@
 import './App.css';
 import 'react-toastify/dist/ReactToastify.css';
-import { createBrowserRouter, Outlet, RouterProvider, useLocation, Navigate, useNavigate } from 'react-router-dom';
+import { createBrowserRouter, Outlet, RouterProvider, useLocation, Navigate, useNavigate, ScrollRestoration } from 'react-router-dom';
 import { useEffect } from 'react';
 import Signup from './pages/auth/Signup';
 import Verify from './pages/auth/Verify';
@@ -114,6 +114,7 @@ function AppLayout() {
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden">
+      <ScrollRestoration />
       {showNavbar && <Navbar />}
 
       <main className={`w-full ${showNavbar ? "pt-16" : ""} ${showBottomNav ? "pb-20 md:pb-0" : ""}`}>
@@ -127,8 +128,7 @@ function AppLayout() {
   );
 }
 
-function App() {
-  const router = createBrowserRouter([
+const router = createBrowserRouter([
     {
       element: <AppLayout />,
       children: [
@@ -248,12 +248,13 @@ function App() {
     },
   ]);
 
+function App() {
   return (
     <>
       <RouterProvider router={router} />
       <ToastContainer
         position="top-center"
-        autoClose={3000}
+        autoClose={1500}
         hideProgressBar
         closeButton={false}
         theme="light"

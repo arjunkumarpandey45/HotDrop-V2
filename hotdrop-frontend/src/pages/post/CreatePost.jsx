@@ -71,7 +71,7 @@ const PostPreview = ({ data, isOpen, onConfirm, onClose, loading }) => {
                         <h1 className="text-lg font-bold text-slate-900 mb-1 truncate">
                             {data.title || "Untitled Project"}
                         </h1>
-                        <p className="text-slate-600 text-xs leading-relaxed line-clamp-3 font-normal">
+                        <p className="text-slate-600 text-xs leading-relaxed line-clamp-3 font-normal whitespace-pre-wrap break-words">
                             {data.description || "No description provided."}
                         </p>
                     </div>

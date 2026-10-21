@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Globe,
@@ -67,14 +68,14 @@ const PreviewModal = ({ url, onClose }) => {
                 </div>
               </div>
               <div className="flex flex-col truncate max-w-[100px] sm:max-w-md">
-              <div className="flex items-center tracking-tighter">
+              <Link to="/" onClick={() => onClose?.()} className="flex items-center tracking-tighter cursor-pointer transition active:scale-95 hover:opacity-80">
   <span className="font-black text-xl text-orange-500 uppercase">
     Hot
   </span>
   <span className="font-black text-xl text-blue-600 uppercase">
     Drop
   </span>
-</div>
+</Link>
                 {" "}
                 <span className="text-[10px] font-medium text-slate-400 truncate font-mono">
                   {url?.replace("https://", "")}

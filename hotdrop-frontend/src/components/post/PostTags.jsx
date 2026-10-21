@@ -24,8 +24,8 @@ function PostTags({ tags, postTitle, onTagClick }) {
 
   if (tagList.length === 0) return null;
 
-  const initialTags = tagList.slice(0, 3);
-  const remainingCount = tagList.length - 3;
+  const initialTags = tagList.slice(0, 2);
+  const remainingCount = tagList.length - 2;
 
   const handleTagClick = (e, rawTag) => {
     e.stopPropagation();

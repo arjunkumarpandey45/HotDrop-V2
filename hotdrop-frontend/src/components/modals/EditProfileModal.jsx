@@ -10,8 +10,9 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dp from "../../assets/dp.jpg";
+import { showErrorToast } from "../../toast/Toast";
 
 const Github = ({ size = 14, className = "" }) => (
   <svg
@@ -65,6 +66,7 @@ const LINKEDIN_REGEX = /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|company)\/[\w-
 const LEETCODE_REGEX = /^(https?:\/\/)?(www\.)?leetcode\.com\/(u\/)?[\w-]+\/?$/i;
 
 function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
+  const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
@@ -93,6 +95,13 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const handleHotdropIdBlur = (e) => {
+    const val = e.target.value?.trim();
+    if (val && !/^[a-zA-Z0-9_]+$/.test(val)) {
+      showErrorToast("Only letters, digits, and _ can be used in hotdropId");
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -153,10 +162,12 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
 
     const data = new FormData();
 
-    data.append("firstName", formData.firstName);
-    data.append("lastName", formData.lastName);
-    data.append("hotdropId", formData.hotdropId);
-    data.append("bio", formData.bio);
+    data.append("firstName", formData.firstName || "");
+    data.append("lastName", formData.lastName || "");
+    if (formData.hotdropId && formData.hotdropId.trim() !== (user?.hotdropId || "").trim()) {
+      data.append("hotdropId", formData.hotdropId.trim());
+    }
+    data.append("bio", formData.bio || "");
     data.append("githubUrl", normalizeUrl(formData.githubUrl));
     data.append("linkedinUrl", normalizeUrl(formData.linkedinUrl));
     data.append("leetcodeUrl", normalizeUrl(formData.leetcodeUrl));
@@ -209,7 +220,10 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 custom-scrollbar">
 
           <div className="flex flex-col items-center justify-center gap-2">
-            <div className="relative group w-28 h-28">
+            <div
+              className="relative group w-28 h-28 cursor-pointer select-none"
+              onClick={() => fileInputRef.current?.click()}
+            >
               <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02]">
                 {preview ? (
                   <img
@@ -227,16 +241,29 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                   </div>
                 )}
               </div>
-              <label className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/50 backdrop-blur-[2px] rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer text-white">
+              <div className="absolute inset-0 hidden sm:flex flex-col items-center justify-center bg-slate-900/50 backdrop-blur-[2px] rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200 text-white pointer-events-none">
                 <Camera size={22} className="mb-0.5" />
                 <span className="text-[10px] font-semibold tracking-wide">Change</span>
-                <input
-                  type="file"
-                  hidden
-                  accept="image/*"
-                  onChange={handleImageChange}
-                />
-              </label>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
+                className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition cursor-pointer"
+                title="Change profile picture"
+                aria-label="Change profile picture"
+              >
+                <Camera size={14} />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                onChange={handleImageChange}
+              />
             </div>
             <p className="text-xs font-medium text-slate-400">Click picture to update</p>
           </div>

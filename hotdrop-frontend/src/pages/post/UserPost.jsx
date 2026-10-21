@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import { formatDistanceToNow } from "date-fns";
+import { parseServerDate } from "../../utils/dateUtils";
 import ImageModal from "../../components/modals/ImageModal";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
@@ -164,7 +165,7 @@ function UserPost({
           render: error.response?.data?.message || "Failed to delete!",
           type: "error",
           isLoading: false,
-          autoClose: 2000,
+          autoClose: 1500,
         });
       }
     } finally {
@@ -480,7 +481,7 @@ function UserPost({
                       </Link>
                       <span className="text-[9px] font-medium text-slate-400 mt-0.5">
                         {post.createdAt
-                          ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })
+                          ? formatDistanceToNow(parseServerDate(post.createdAt) || new Date(), { addSuffix: true })
                           : "just now"}
                       </span>
                     </div>
@@ -703,7 +704,7 @@ function UserPost({
                   </button>
 
                   <div className="relative group/desc">
-                    <p className="text-[12px] text-slate-900 pb-1 font-medium leading-relaxed">
+                    <p className="text-[12px] text-slate-900 pb-1 font-medium leading-relaxed whitespace-pre-wrap break-words">
                       {post.description && post.description.length > maxLength && !isExpanded
                         ? `${post.description.slice(0, maxLength)}`
                         : post.description}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
+import { parseServerDate } from "../../utils/dateUtils";
 import {
   Heart,
   MessageCircle,
@@ -21,7 +22,9 @@ import dp from "../../assets/dp.jpg";
 
 const formatTime = (dateString) => {
   try {
-    return formatDistanceToNow(new Date(dateString), { addSuffix: true });
+    const parsed = parseServerDate(dateString);
+    if (!parsed) return "recently";
+    return formatDistanceToNow(parsed, { addSuffix: true });
   } catch {
     return "recently";
   }

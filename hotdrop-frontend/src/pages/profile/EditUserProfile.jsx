@@ -68,6 +68,8 @@ const checkIsFollowing = (targetUserData, currentUserData) => {
   return false;
 };
 
+const profileCache = new Map();
+
 function EditUserProfile() {
   const { hotdropId } = useParams();
   const navigate = useNavigate();
@@ -224,6 +226,7 @@ function EditUserProfile() {
           }
         }
 
+        if (hotdropId) { profileCache.set(hotdropId.toLowerCase(), userData); }
         setSearchedUser(userData);
 
         let initialFollowing = checkIsFollowing(userData, loggedInUser);
@@ -466,10 +469,7 @@ function EditUserProfile() {
       const endpoint = userId ? `/users/update-profile/${userId}` : "/users/update-profile";
       const res = await axios.put(
         endpoint,
-        formDataFromModal,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-        }
+        formDataFromModal
       );
 
       const serverData = res.data?.user || res.data?.data || res.data || {};
@@ -490,12 +490,17 @@ function EditUserProfile() {
       if (setUser) {
         setUser(updatedUserObj);
       }
+      if (typeof checkAuth === "function") {
+        checkAuth(true);
+      }
 
       showProfileUpdatedToast("Profile details updated!");
       setShowEditModal(false);
     } catch (err) {
       if (err.response?.status !== 429) {
-        showErrorToast(err.response?.data?.message || "Update failed");
+        const errorData = err.response?.data;
+        const msg = errorData?.validationErrors?.hotdropId || errorData?.message || errorData?.error || "Update failed";
+        showErrorToast(msg);
       }
     } finally {
       setLoading(false);
@@ -615,13 +620,13 @@ function EditUserProfile() {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-600/30 via-indigo-500/10 to-transparent opacity-70" />
             <div className="absolute -right-16 -bottom-16 w-44 h-44 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 flex items-center gap-1.5 select-none">
+            <Link to="/" className="relative z-10 flex items-center gap-1.5 select-none cursor-pointer transition active:scale-95 hover:opacity-85">
               <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
               <span className="text-xs font-black uppercase tracking-tight text-white flex items-center gap-1">
                 <span className="text-orange-400">HOT</span>
                 <span className="text-blue-400">DROP</span>
               </span>
-            </div>
+            </Link>
 
             <div className="relative z-10">
               <button

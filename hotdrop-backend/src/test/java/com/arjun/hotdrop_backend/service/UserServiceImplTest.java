@@ -377,7 +377,7 @@ class UserServiceImplTest {
 
             assertThatThrownBy(() -> userService.updateProfileDetails(sampleUserId, "current_dev", request))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Hotdrop ID can only contain letters and numbers");
+                    .hasMessageContaining("Only letters, digits, and _ can be used in hotdropId");
 
             verifyNoInteractions(userRepo);
         }
