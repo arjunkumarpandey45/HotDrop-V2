@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { safeCompressImage } from "../../utils/imageUploadUtil";
 import {
     X,
     Type,
@@ -18,7 +19,7 @@ import API from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
 import { showPostErrorToast, showPostSuccessToast } from "../../toast/Toast";
 
-const PostPreview = ({ data, isOpen, onConfirm, onClose, loading }) => {
+const PostPreview = ({ data, previews, isOpen, onConfirm, onClose, loading }) => {
     if (!isOpen) return null;
 
     return (
@@ -54,7 +55,7 @@ const PostPreview = ({ data, isOpen, onConfirm, onClose, loading }) => {
                                     className="aspect-video rounded-xl overflow-hidden border border-slate-200/80 shadow-sm bg-slate-100"
                                 >
                                     <img
-                                        src={URL.createObjectURL(img)}
+                                        src={previews?.[i] || ""}
                                         className="w-full h-full object-cover"
                                         alt="preview"
                                     />
@@ -151,71 +152,6 @@ const PostPreview = ({ data, isOpen, onConfirm, onClose, loading }) => {
 };
 
 
-const compressImageIfNeeded = async (file) => {
-    if (!file || !file.type || !file.type.startsWith("image/")) {
-        return file;
-    }
-    if (file.size <= 2 * 1024 * 1024) {
-        return file;
-    }
-    return new Promise((resolve) => {
-        try {
-            const img = new Image();
-            const objectUrl = URL.createObjectURL(file);
-            img.onload = () => {
-                URL.revokeObjectURL(objectUrl);
-                try {
-                    const maxDim = 1600;
-                    let { width, height } = img;
-                    if (width > maxDim || height > maxDim) {
-                        if (width > height) {
-                            height = Math.round((height * maxDim) / width);
-                            width = maxDim;
-                        } else {
-                            width = Math.round((width * maxDim) / height);
-                            height = maxDim;
-                        }
-                    }
-                    const canvas = document.createElement("canvas");
-                    canvas.width = width;
-                    canvas.height = height;
-                    const ctx = canvas.getContext("2d");
-                    if (!ctx) {
-                        resolve(file);
-                        return;
-                    }
-                    ctx.drawImage(img, 0, 0, width, height);
-                    canvas.toBlob(
-                        (blob) => {
-                            if (!blob) {
-                                resolve(file);
-                                return;
-                            }
-                            const newFile = new File(
-                                [blob],
-                                (file.name || "screenshot.jpg").replace(/\.[^/.]+$/, ".jpg"),
-                                { type: "image/jpeg", lastModified: Date.now() }
-                            );
-                            resolve(newFile);
-                        },
-                        "image/jpeg",
-                        0.85
-                    );
-                } catch (e) {
-                    console.warn("Canvas compression failed, using original file:", e);
-                    resolve(file);
-                }
-            };
-            img.onerror = () => {
-                URL.revokeObjectURL(objectUrl);
-                resolve(file);
-            };
-            img.src = objectUrl;
-        } catch {
-            resolve(file);
-        }
-    });
-};
 
 const CreatePost = ({ isOpen, onClose }) => {
     const [showPreview, setShowPreview] = useState(false);
@@ -233,6 +169,20 @@ const CreatePost = ({ isOpen, onClose }) => {
     };
 
     const [formData, setFormData] = useState(initialFormState);
+    const postFileInputRef = useRef(null);
+    const [imagePreviews, setImagePreviews] = useState([]);
+
+    useEffect(() => {
+        const urls = formData.images.map((img) => URL.createObjectURL(img));
+        setImagePreviews(urls);
+        return () => {
+            urls.forEach((url) => {
+                try {
+                    URL.revokeObjectURL(url);
+                } catch {}
+            });
+        };
+    }, [formData.images]);
 
     const resetForm = () => {
         setFormData(initialFormState);
@@ -336,14 +286,20 @@ const CreatePost = ({ isOpen, onClose }) => {
 
         try {
             const processedFiles = await Promise.all(
-                rawFiles.map((file) => compressImageIfNeeded(file))
+                rawFiles.map((file) =>
+                    safeCompressImage(file, {
+                        maxDimension: 1600,
+                        quality: 0.82,
+                        thresholdBytes: 2 * 1024 * 1024,
+                    })
+                )
             );
             setFormData((prev) => ({
                 ...prev,
                 images: [...prev.images, ...processedFiles],
             }));
         } catch (err) {
-            console.warn("Image processing error:", err);
+            console.warn("Image processing fallback in CreatePost:", err);
             setFormData((prev) => ({
                 ...prev,
                 images: [...prev.images, ...rawFiles],
@@ -371,19 +327,16 @@ const CreatePost = ({ isOpen, onClose }) => {
             data.append("title", formData.title.trim());
             data.append("description", formData.description.trim());
             data.append("projectUrl", formData.projectUrl.trim());
-            data.append("tags", formData.tags.trim());
             const cleanedTags = tags.length > 0
                 ? tags.join(",")
                 : formData.tags.trim();
             data.append("tags", cleanedTags);
             formData.images.forEach((file) => {
-                data.append("files", file);
+                const fileName = file.name || "screenshot.jpg";
+                data.append("files", file, fileName);
             });
 
-            const response = await API.post("/posts/create", data, {
-                headers: { "Content-Type": "multipart/form-data" },
-                withCredentials: true,
-            });
+            const response = await API.post("/posts/create", data);
 
             if (response.status === 201 || response.status === 200) {
                 const createdPost = response.data?.data || response.data;
@@ -576,7 +529,7 @@ const CreatePost = ({ isOpen, onClose }) => {
                                     className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 shadow-sm group"
                                 >
                                     <img
-                                        src={URL.createObjectURL(img)}
+                                        src={imagePreviews[i] || ""}
                                         className="w-full h-full object-cover"
                                         alt="preview"
                                     />
@@ -591,14 +544,20 @@ const CreatePost = ({ isOpen, onClose }) => {
                             ))}
 
                             {formData.images.length < 3 && (
-                                <div className="relative w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center hover:bg-blue-50/50 hover:border-blue-400 transition overflow-hidden">
+                                <div
+                                    onClick={() => postFileInputRef.current?.click()}
+                                    className="relative w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center hover:bg-blue-50/50 hover:border-blue-400 transition overflow-hidden cursor-pointer"
+                                    title="Click to add screenshot"
+                                >
                                     <input
                                         id="create-post-screenshots"
+                                        ref={postFileInputRef}
                                         type="file"
                                         multiple
                                         accept="image/*"
                                         onChange={handleImageChange}
-                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
                                         aria-label="Add project screenshot"
                                     />
                                     <ImagePlus className="h-5 w-5 text-slate-400 pointer-events-none" />
@@ -639,6 +598,7 @@ const CreatePost = ({ isOpen, onClose }) => {
             <PostPreview
                 isOpen={showPreview}
                 data={formData}
+                previews={imagePreviews}
                 onClose={() => setShowPreview(false)}
                 onConfirm={handleFinalSubmit}
                 loading={loading}

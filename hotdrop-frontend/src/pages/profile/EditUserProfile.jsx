@@ -496,7 +496,7 @@ function EditUserProfile() {
 
       const localUpdatedData = {};
       for (let [key, value] of formDataFromModal.entries()) {
-        if (!(value instanceof File)) {
+        if (!(value instanceof File) && !(value instanceof Blob)) {
           localUpdatedData[key] = value;
         }
       }

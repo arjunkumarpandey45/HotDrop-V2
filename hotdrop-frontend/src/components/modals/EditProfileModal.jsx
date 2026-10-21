@@ -13,6 +13,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import dp from "../../assets/dp.jpg";
 import { showErrorToast } from "../../toast/Toast";
+import { safeCompressImage } from "../../utils/imageUploadUtil";
 
 const Github = ({ size = 14, className = "" }) => (
   <svg
@@ -66,72 +67,6 @@ const LINKEDIN_REGEX = /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|company)\/[\w-
 const LEETCODE_REGEX = /^(https?:\/\/)?(www\.)?leetcode\.com\/(u\/)?[\w-]+\/?$/i;
 
 
-const compressImageIfNeeded = async (file) => {
-  if (!file || !file.type || !file.type.startsWith("image/")) {
-    return file;
-  }
-  if (file.size <= 2 * 1024 * 1024) {
-    return file;
-  }
-  return new Promise((resolve) => {
-    try {
-      const img = new Image();
-      const objectUrl = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(objectUrl);
-        try {
-          const maxDim = 1200;
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            resolve(file);
-            return;
-          }
-          ctx.drawImage(img, 0, 0, width, height);
-          canvas.toBlob(
-            (blob) => {
-              if (!blob) {
-                resolve(file);
-                return;
-              }
-              const newFile = new File(
-                [blob],
-                (file.name || "profile.jpg").replace(/\.[^/.]+$/, ".jpg"),
-                { type: "image/jpeg", lastModified: Date.now() }
-              );
-              resolve(newFile);
-            },
-            "image/jpeg",
-            0.85
-          );
-        } catch (e) {
-          console.warn("Canvas compression failed, using original file:", e);
-          resolve(file);
-        }
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        resolve(file);
-      };
-      img.src = objectUrl;
-    } catch (e) {
-      console.warn("Image load failed, using original file:", e);
-      resolve(file);
-    }
-  });
-};
 
 function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
   const fileInputRef = useRef(null);
@@ -148,10 +83,23 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
 
   const [errors, setErrors] = useState({});
   const [selectedFile, setSelectedFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
 
-  const preview = selectedFile
-    ? URL.createObjectURL(selectedFile)
-    : user?.profileImageUrl || user?.profilePicture || user?.avatar || dp;
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setPreviewUrl(url);
+    return () => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    };
+  }, [selectedFile]);
+
+  const preview = previewUrl || user?.profileImageUrl || user?.profilePicture || user?.avatar || dp;
 
   useEffect(() => {
     if (isOpen) {
@@ -181,21 +129,25 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
 
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 15 * 1024 * 1024) {
-        showErrorToast("Please select an image smaller than 15MB");
-        e.target.value = "";
-        return;
-      }
-      try {
-        const compressed = await compressImageIfNeeded(file);
-        setSelectedFile(compressed);
-      } catch (err) {
-        console.warn("Image processing fallback:", err);
-        setSelectedFile(file);
-      }
-    }
     e.target.value = "";
+    if (!file) return;
+
+    if (file.size > 15 * 1024 * 1024) {
+      showErrorToast("Please select an image smaller than 15MB");
+      return;
+    }
+
+    try {
+      const processed = await safeCompressImage(file, {
+        maxDimension: 1200,
+        quality: 0.85,
+        thresholdBytes: 2 * 1024 * 1024,
+      });
+      setSelectedFile(processed);
+    } catch (err) {
+      console.warn("Image processing fallback:", err);
+      setSelectedFile(file);
+    }
   };
 
   const validateForm = () => {
@@ -254,7 +206,8 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
     data.append("portfolioUrl", normalizeUrl(formData.portfolioUrl));
 
     if (selectedFile) {
-      data.append("profilePicture", selectedFile);
+      const fileName = selectedFile.name || "profile.jpg";
+      data.append("profilePicture", selectedFile, fileName);
     }
 
     handleUpdate(data);
@@ -300,7 +253,11 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 custom-scrollbar">
 
           <div className="flex flex-col items-center justify-center gap-2">
-            <div className="relative group w-28 h-28 select-none">
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className="relative group w-28 h-28 select-none cursor-pointer"
+              title="Click or tap to change picture"
+            >
               <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02] pointer-events-none">
                 {preview ? (
                   <img
@@ -335,6 +292,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 type="file"
                 accept="image/*"
                 onChange={handleImageChange}
+                onClick={(e) => e.stopPropagation()}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20 rounded-full"
                 aria-label="Change profile picture"
               />
