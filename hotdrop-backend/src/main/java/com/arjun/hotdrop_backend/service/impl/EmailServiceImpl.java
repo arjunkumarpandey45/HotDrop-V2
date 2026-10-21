@@ -5,6 +5,7 @@ import com.arjun.hotdrop_backend.utils.MaskUtils;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -17,6 +18,9 @@ public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender mailSender;
 
+    @Value("${spring.mail.username:hotdrop1229@gmail.com}")
+    private String fromEmail;
+
     @Override
     @Async
     public void sendVerificationEmail(String toEmail, String name, String verificationLink) {
@@ -24,7 +28,8 @@ public class EmailServiceImpl implements EmailService {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom("hotdrop1229@gmail.com", "HotDrop");
+            String sender = (fromEmail != null && !fromEmail.isBlank()) ? fromEmail : "hotdrop1229@gmail.com";
+            helper.setFrom(sender, "HotDrop");
             helper.setTo(toEmail);
             helper.setSubject("Verify your HotDrop Account ");
 
@@ -40,7 +45,8 @@ public class EmailServiceImpl implements EmailService {
             mailSender.send(message);
             log.info("Sent verification email to: {}", MaskUtils.maskEmail(toEmail));
         } catch (Exception e) {
-            log.error("Could not send verification email to {}", MaskUtils.maskEmail(toEmail), e);
+            log.error("Could not send verification email to {}: {}. Diagnostic note: Verify SMTP_USER, SMTP_PASS (must be 16-char Google App Password if using Gmail), and that port 587 with STARTTLS is open.",
+                    MaskUtils.maskEmail(toEmail), e.getMessage(), e);
             throw new RuntimeException("Failed to send verification email due to an external service error.", e);
         }
     }
@@ -94,12 +100,14 @@ public class EmailServiceImpl implements EmailService {
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(htmlBody, true);
-            helper.setFrom("hotdrop1229@gmail.com", "HotDrop");
+            String sender = (fromEmail != null && !fromEmail.isBlank()) ? fromEmail : "hotdrop1229@gmail.com";
+            helper.setFrom(sender, "HotDrop");
 
             mailSender.send(message);
             log.info("Sent email to: {}", MaskUtils.maskEmail(to));
         } catch (Exception e) {
-            log.error("Could not send email to {}", MaskUtils.maskEmail(to), e);
+            log.error("Could not send email to {}: {}. Diagnostic note: Verify SMTP_USER and SMTP_PASS in environment.",
+                    MaskUtils.maskEmail(to), e.getMessage(), e);
             throw new RuntimeException("Failed to send HTML email due to an external service error.", e);
         }
     }
@@ -112,7 +120,8 @@ public class EmailServiceImpl implements EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
 
-            helper.setFrom("hotdrop1229@gmail.com", "HotDrop");
+            String sender = (fromEmail != null && !fromEmail.isBlank()) ? fromEmail : "hotdrop1229@gmail.com";
+            helper.setFrom(sender, "HotDrop");
             helper.setTo(toEmail);
             helper.setSubject("Your HotDrop Verification Code");
 
@@ -133,7 +142,8 @@ public class EmailServiceImpl implements EmailService {
             log.info("Sent verification code email to: {}", MaskUtils.maskEmail(toEmail));
 
         } catch (Exception e) {
-            log.error("Could not send verification code email to {}", MaskUtils.maskEmail(toEmail), e);
+            log.error("Could not send verification code email to {}: {}. Diagnostic note: Verify SMTP_USER and SMTP_PASS in environment.",
+                    MaskUtils.maskEmail(toEmail), e.getMessage(), e);
             throw new RuntimeException("Failed to send verification code email due to an external service error.", e);
         }
     }

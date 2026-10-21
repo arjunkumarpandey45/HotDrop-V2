@@ -41,8 +41,14 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    @Value("${FRONTEND_URL}")
+        @Value("${FRONTEND_URL:http://localhost:5173}")
     private String frontendURL;
+
+    private String getNormalizedFrontendUrl() {
+        if (frontendURL == null || frontendURL.isBlank()) { return "http://localhost:5173"; }
+        String first = frontendURL.split(",")[0].trim();
+        return first.endsWith("/") ? first.substring(0, first.length() - 1) : first;
+    }
     private final UserRepo userRepo;
     private final RoleRepo roleRepo;
 private final RefreshTokenService refreshTokenService;
@@ -117,7 +123,8 @@ private final RefreshTokenService refreshTokenService;
             log.info("Registered new user with ID: {}", userToSave.getId());
         }
         String verificationToken = jwtService.generateEmailVerificationToken(userToSave.getEmail());
-        String verificationLink = frontendURL + "/auth/verify-email?token=" + verificationToken;
+        String verificationLink = getNormalizedFrontendUrl() + "/auth/verify-email?token=" + verificationToken;
+        log.info("Generated email verification link for [{}]: {}", MaskUtils.maskEmail(userToSave.getEmail()), verificationLink);
 
         emailService.sendVerificationEmail(
                 userToSave.getEmail(),
@@ -157,7 +164,8 @@ private final RefreshTokenService refreshTokenService;
                 jwtService.generateEmailVerificationToken(user.getEmail());
 
         String verificationLink =
-                frontendURL + "/auth/verify-email?token=" + token;
+                getNormalizedFrontendUrl() + "/auth/verify-email?token=" + token;
+        log.info("Resent email verification link for [{}]: {}", MaskUtils.maskEmail(user.getEmail()), verificationLink);
 
         emailService.sendVerificationEmail(
                 user.getEmail(),

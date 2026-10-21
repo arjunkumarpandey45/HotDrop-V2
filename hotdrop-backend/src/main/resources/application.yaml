@@ -93,17 +93,22 @@ spring:
               - read:user
               - user:email
   mail:
-    host: "${SMTP_HOST}"
-    port: "${SMTP_PORT}"
-    username: "${SMTP_USER}"
-    password: "${SMTP_PASS}"
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:${MAIL_USERNAME:hotdrop1229@gmail.com}}
+    password: ${SMTP_PASS:${MAIL_PASSWORD:}}
     properties:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
           starttls:
             enable: true
             required: true
+          ssl:
+            trust: "*"
 
 app:
   cookie:
