@@ -53,7 +53,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 "/",
-                                "/public/**","/actuator/health",
+                                "/health",
+                                "/public/**",
+                                "/actuator/health",
                                 "/actuator/prometheus/**",
                                 "/actuator/metrics",
                                 "/actuator/metrics/**",

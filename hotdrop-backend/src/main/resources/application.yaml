@@ -1,4 +1,5 @@
 server:
+  port: ${PORT:8080}
   forward-headers-strategy: framework
 
 management:
@@ -10,7 +11,7 @@ management:
     prometheus:
       enabled: true
     health:
-      show-details: always
+      show-details: never
   prometheus:
     metrics:
       export:
@@ -39,7 +40,7 @@ spring:
     redis:
       url: ${REDIS_URL:redis://${REDIS_HOST:localhost}:${REDIS_PORT:6379}}
       ssl:
-        enabled: true
+        enabled: ${REDIS_SSL_ENABLED:false}
       timeout: 10s
       connect-timeout: 10s
       lettuce:
