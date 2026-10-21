@@ -689,15 +689,21 @@ function EditUserProfile() {
 
             <div className="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-3 -mt-14 sm:-mt-18 mb-3">
 
-              <button 
-                type="button"
-                className="relative shrink-0 cursor-pointer group z-20 bg-transparent border-0 p-0"
-                onClick={() => setShowFullImage(true)}
-                aria-label="Click to view avatar full size"
-                title="Click to view avatar full size"
+              <div 
+                className="relative shrink-0 select-none group z-20"
               >
                 <div className="absolute -inset-1 bg-gradient-to-tr from-orange-500 via-indigo-500 to-blue-600 rounded-full blur-md opacity-40 group-hover:opacity-80 transition duration-500 animate-pulse" />
-                <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 bg-white ring-4 ring-white shadow-xl overflow-hidden group-hover:scale-105 transition duration-300">
+                <div
+                  onClick={() => {
+                    if (isOwnProfile) {
+                      setShowEditModal(true);
+                    } else {
+                      setShowFullImage(true);
+                    }
+                  }}
+                  className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 bg-white ring-4 ring-white shadow-xl overflow-hidden group-hover:scale-105 transition duration-300 cursor-pointer"
+                  title={isOwnProfile ? "Click to change profile picture" : "Click to view avatar full size"}
+                >
                   <img
                     src={profileAvatar}
                     alt={fullName}
@@ -705,7 +711,7 @@ function EditUserProfile() {
                       e.target.onerror = null;
                       e.target.src = dp;
                     }}
-                    className="w-full h-full object-cover rounded-full group-hover:scale-110 transition duration-500"
+                    className="w-full h-full object-cover rounded-full group-hover:scale-110 transition duration-500 pointer-events-none"
                   />
                 </div>
                 {isOwnProfile ? (
@@ -715,18 +721,18 @@ function EditUserProfile() {
                       e.stopPropagation();
                       setShowEditModal(true);
                     }}
-                    className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white p-1.5 rounded-full shadow-lg border-2 border-white active:scale-95 transition cursor-pointer z-30"
+                    className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white p-2 sm:p-2.5 rounded-full shadow-lg border-2 border-white active:scale-95 transition cursor-pointer z-30"
                     title="Change profile picture"
                     aria-label="Change profile picture"
                   >
-                    <Camera size={13} />
+                    <Camera size={14} className="sm:w-4 sm:h-4" />
                   </button>
                 ) : (
                   <div className="absolute bottom-1 right-1 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white p-1 rounded-full shadow-lg border-2 border-white" title="Verified Creator">
                     <CheckCircle2 size={14} className="fill-white text-blue-600" />
                   </div>
                 )}
-              </button>
+              </div>
 
               <div className="hidden sm:flex items-center gap-2">
                 {isOwnProfile ? (

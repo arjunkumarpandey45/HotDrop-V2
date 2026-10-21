@@ -91,6 +91,7 @@ const AccountSettings = () => {
   const [unlinkPassword, setUnlinkPassword] = useState("");
   const [showUnlinkPassword, setShowUnlinkPassword] = useState(false);
   const [unlinkError, setUnlinkError] = useState("");
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const authMethodsRef = useRef(null);
 
@@ -366,6 +367,8 @@ const AccountSettings = () => {
 
   // Logout
   const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
       await logout();
       showSuccessToastForLogout();
@@ -373,6 +376,10 @@ const AccountSettings = () => {
     } catch (err) {
       console.error("Logout error:", err);
       navigate("/login", { replace: true });
+    } finally {
+      setTimeout(() => {
+        setIsLoggingOut(false);
+      }, 4000);
     }
   };
 
@@ -1263,11 +1270,25 @@ const AccountSettings = () => {
 
               <button
                 type="button"
+                disabled={isLoggingOut}
                 onClick={handleLogout}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl sm:rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 transition-all active:scale-95 cursor-pointer shrink-0"
+                className={`w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl sm:rounded-2xl text-white text-xs font-bold transition-all shrink-0 ${
+                  isLoggingOut
+                    ? "bg-rose-400 cursor-not-allowed opacity-75 shadow-none"
+                    : "bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/20 active:scale-95 cursor-pointer"
+                }`}
               >
-                <LogOut className="h-4 w-4" />
-                <span>Sign Out This Device</span>
+                {isLoggingOut ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Signing Out...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="h-4 w-4" />
+                    <span>Sign Out This Device</span>
+                  </>
+                )}
               </button>
             </div>
           </motion.div>

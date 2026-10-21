@@ -150,6 +150,73 @@ const PostPreview = ({ data, isOpen, onConfirm, onClose, loading }) => {
     );
 };
 
+
+const compressImageIfNeeded = async (file) => {
+    if (!file || !file.type || !file.type.startsWith("image/")) {
+        return file;
+    }
+    if (file.size <= 2 * 1024 * 1024) {
+        return file;
+    }
+    return new Promise((resolve) => {
+        try {
+            const img = new Image();
+            const objectUrl = URL.createObjectURL(file);
+            img.onload = () => {
+                URL.revokeObjectURL(objectUrl);
+                try {
+                    const maxDim = 1600;
+                    let { width, height } = img;
+                    if (width > maxDim || height > maxDim) {
+                        if (width > height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext("2d");
+                    if (!ctx) {
+                        resolve(file);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, width, height);
+                    canvas.toBlob(
+                        (blob) => {
+                            if (!blob) {
+                                resolve(file);
+                                return;
+                            }
+                            const newFile = new File(
+                                [blob],
+                                (file.name || "screenshot.jpg").replace(/\.[^/.]+$/, ".jpg"),
+                                { type: "image/jpeg", lastModified: Date.now() }
+                            );
+                            resolve(newFile);
+                        },
+                        "image/jpeg",
+                        0.85
+                    );
+                } catch (e) {
+                    console.warn("Canvas compression failed, using original file:", e);
+                    resolve(file);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objectUrl);
+                resolve(file);
+            };
+            img.src = objectUrl;
+        } catch {
+            resolve(file);
+        }
+    });
+};
+
 const CreatePost = ({ isOpen, onClose }) => {
     const [showPreview, setShowPreview] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -257,13 +324,31 @@ const CreatePost = ({ isOpen, onClose }) => {
         }
     };
 
-    const handleImageChange = (e) => {
-        const files = Array.from(e.target.files);
-        if (formData.images.length + files.length > 3) {
-            alert("Maximum 3 images allowed!");
+    const handleImageChange = async (e) => {
+        const rawFiles = Array.from(e.target.files || []);
+        e.target.value = "";
+        if (rawFiles.length === 0) return;
+
+        if (formData.images.length + rawFiles.length > 3) {
+            showPostErrorToast("Maximum 3 images allowed!");
             return;
         }
-        setFormData((prev) => ({ ...prev, images: [...prev.images, ...files] }));
+
+        try {
+            const processedFiles = await Promise.all(
+                rawFiles.map((file) => compressImageIfNeeded(file))
+            );
+            setFormData((prev) => ({
+                ...prev,
+                images: [...prev.images, ...processedFiles],
+            }));
+        } catch (err) {
+            console.warn("Image processing error:", err);
+            setFormData((prev) => ({
+                ...prev,
+                images: [...prev.images, ...rawFiles],
+            }));
+        }
     };
 
     const removeImage = (index) => {
@@ -476,9 +561,9 @@ const CreatePost = ({ isOpen, onClose }) => {
 
                     <div>
                         <div className="flex items-center justify-between mb-2">
-                            <label htmlFor="create-post-screenshots" className="text-xs font-bold text-slate-700">
+                            <span className="text-xs font-bold text-slate-700">
                                 Screenshots <span className="text-red-500">*</span>
-                            </label>
+                            </span>
                             <span className="text-[10px] font-semibold text-slate-400">
                                 {formData.images.length}/3 Uploaded
                             </span>
@@ -498,7 +583,7 @@ const CreatePost = ({ isOpen, onClose }) => {
                                     <button
                                         type="button"
                                         onClick={() => removeImage(i)}
-                                        className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full shadow-md hover:bg-red-600 transition"
+                                        className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full shadow-md hover:bg-red-600 transition cursor-pointer"
                                     >
                                         <X className="h-3 w-3" />
                                     </button>
@@ -506,20 +591,21 @@ const CreatePost = ({ isOpen, onClose }) => {
                             ))}
 
                             {formData.images.length < 3 && (
-                                <label htmlFor="create-post-screenshots" className="w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50/50 hover:border-blue-400 transition">
+                                <div className="relative w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center hover:bg-blue-50/50 hover:border-blue-400 transition overflow-hidden">
                                     <input
                                         id="create-post-screenshots"
                                         type="file"
                                         multiple
                                         accept="image/*"
                                         onChange={handleImageChange}
-                                        className="hidden"
+                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                        aria-label="Add project screenshot"
                                     />
-                                    <ImagePlus className="h-5 w-5 text-slate-400" />
-                                    <span className="text-[9px] font-bold text-slate-400 mt-1">
+                                    <ImagePlus className="h-5 w-5 text-slate-400 pointer-events-none" />
+                                    <span className="text-[9px] font-bold text-slate-400 mt-1 pointer-events-none select-none">
                                         Add Image
                                     </span>
-                                </label>
+                                </div>
                             )}
                         </div>
                         <p className="text-[10px] text-slate-400 mt-2 italic">

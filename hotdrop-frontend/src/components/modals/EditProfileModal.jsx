@@ -300,11 +300,8 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 custom-scrollbar">
 
           <div className="flex flex-col items-center justify-center gap-2">
-            <label
-              htmlFor="edit-profile-avatar-input"
-              className="relative group w-28 h-28 cursor-pointer select-none block"
-            >
-              <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02]">
+            <div className="relative group w-28 h-28 select-none">
+              <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02] pointer-events-none">
                 {preview ? (
                   <img
                     src={preview}
@@ -326,7 +323,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 <span className="text-[10px] font-semibold tracking-wide">Change</span>
               </div>
               <span
-                className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition cursor-pointer flex items-center justify-center"
+                className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition pointer-events-none flex items-center justify-center z-10"
                 title="Change profile picture"
                 aria-label="Change profile picture"
               >
@@ -336,17 +333,19 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 id="edit-profile-avatar-input"
                 ref={fileInputRef}
                 type="file"
-                className="sr-only"
                 accept="image/*"
                 onChange={handleImageChange}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20 rounded-full"
+                aria-label="Change profile picture"
               />
-            </label>
-            <label
-              htmlFor="edit-profile-avatar-input"
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline"
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline bg-transparent border-0 p-0"
             >
               Tap or click picture to update
-            </label>
+            </button>
           </div>
 
           <div className="space-y-5">
