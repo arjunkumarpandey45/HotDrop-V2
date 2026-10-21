@@ -110,6 +110,25 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(errorResponse);
     }
 
+    @ExceptionHandler(ExternalServiceException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleExternalServiceException(
+            ExternalServiceException ex, HttpServletRequest request) {
+
+        String requestId = getRequestId();
+        log.error("External service failure at [{}] (request ID: {}): {}",
+                request.getRequestURI(), requestId, ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.BAD_GATEWAY.value(),
+                HttpStatus.BAD_GATEWAY.getReasonPhrase(),
+                "Image upload service is temporarily unavailable. Please try again shortly.",
+                request.getRequestURI(),
+                requestId
+        );
+
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(errorResponse);
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiErrorResponseDto> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request) {

@@ -3,6 +3,7 @@ package com.arjun.hotdrop_backend.service;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.*;
 import com.arjun.hotdrop_backend.enums.NotificationType;
+import com.arjun.hotdrop_backend.error.ExternalServiceException;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
 import com.arjun.hotdrop_backend.mapper.CommentMapper;
 import com.arjun.hotdrop_backend.mapper.PostMapper;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.multipart.MultipartFile;
@@ -264,6 +266,146 @@ class PostServiceImplTest {
                     .hasMessageContaining("Invalid or prohibited project URL");
 
             verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should successfully upload multiple images and attach all to post")
+        void createNewPost_MultipleImages_Success() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Multi Image App");
+            dto.setDescription("Cool App with multiple images");
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            MultipartFile file2 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{file1, file2};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
+            when(cloudinaryService.uploadImageForPost(file2)).thenReturn(Map.of("url", "https://cloud.com/img2.jpg", "publicId", "pub_2"));
+
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> {
+                Post p = inv.getArgument(0);
+                p.setId(UUID.randomUUID());
+                return p;
+            });
+            when(postMapper.toResponseDto(any(Post.class), eq(false), any())).thenReturn(new PostResponseDto());
+
+            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            try {
+                PostResponseDto result = postService.createNewPost(dto, files, "owner_dev");
+
+                assertThat(result).isNotNull();
+                verify(cloudinaryService).uploadImageForPost(file1);
+                verify(cloudinaryService).uploadImageForPost(file2);
+                verify(cloudinaryService, never()).deleteImage(anyString());
+                verify(postRepo).save(argThat(p -> p.getImages() != null && p.getImages().size() == 2));
+            } finally {
+                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+
+        @Test
+        @DisplayName("Should cleanup previously uploaded images when later image fails and abort post creation")
+        void createNewPost_SecondImageUploadFails_CleansUpFirstImageAndAbortsSave() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Failing App");
+            dto.setDescription("Will fail on second image");
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            MultipartFile file2 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{file1, file2};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
+            when(cloudinaryService.uploadImageForPost(file2)).thenThrow(new ExternalServiceException("Image upload service is temporarily unavailable."));
+            when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(ExternalServiceException.class)
+                    .hasMessageContaining("Image upload service is temporarily unavailable.");
+
+            verify(cloudinaryService).uploadImageForPost(file1);
+            verify(cloudinaryService).uploadImageForPost(file2);
+            verify(cloudinaryService).deleteImage("pub_1");
+            verify(postRepo, never()).save(any());
+            verifyNoInteractions(postAsyncService);
+        }
+
+        @Test
+        @DisplayName("Should attach suppressed exception if cleanup fails and preserve original exception")
+        void createNewPost_SecondImageFails_CleanupAlsoFails_AttachesSuppressedException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Cleanup Failing App");
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            MultipartFile file2 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{file1, file2};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
+            when(cloudinaryService.uploadImageForPost(file2)).thenThrow(new ExternalServiceException("502 Bad Gateway"));
+            when(cloudinaryService.deleteImage("pub_1")).thenReturn(false);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(ExternalServiceException.class)
+                    .hasMessageContaining("502 Bad Gateway")
+                    .satisfies(ex -> {
+                        assertThat(ex.getSuppressed()).isNotEmpty();
+                        assertThat(ex.getSuppressed()[0].getMessage()).contains("Failed to clean up orphaned Cloudinary image with public ID: pub_1");
+                    });
+
+            verify(cloudinaryService).deleteImage("pub_1");
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should throw IllegalStateException and cleanup uploaded images if metadata is incomplete")
+        void createNewPost_IncompleteMetadata_CleansUpAndThrowsIllegalStateException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Incomplete Meta App");
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            MultipartFile file2 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{file1, file2};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
+            when(cloudinaryService.uploadImageForPost(file2)).thenReturn(Map.of("url", "https://cloud.com/img2.jpg"));
+            when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Cloudinary response missing required secure_url or public_id.");
+
+            verify(cloudinaryService).deleteImage("pub_1");
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should clean up uploaded images if postRepo.save throws DataIntegrityViolationException")
+        void createNewPost_DatabaseSaveFails_CleansUpAllImagesAndRollsBack() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("DB Error App");
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{file1};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
+            when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
+            when(postRepo.save(any(Post.class))).thenThrow(new DataIntegrityViolationException("Unique constraint violation"));
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("Unique constraint violation");
+
+            verify(cloudinaryService).deleteImage("pub_1");
+            verifyNoInteractions(postAsyncService);
         }
     }
 

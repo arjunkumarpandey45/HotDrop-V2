@@ -15,7 +15,7 @@ import CreatePost from './pages/post/CreatePost';
 import EditUserProfile from './pages/profile/EditUserProfile';
 import FromShare from './pages/post/FromShare';
 import AllPost from './pages/feed/AllPost';
-import SearchPage from './pages/search/SearchPage';
+import SearchPage from './pages/Search/SearchPage';
 import NotFoundPage from './pages/error/NotFoundPage';
 import DeveloperAnalytics from './pages/dashboard/DeveloperAnalytics';
 import AccountSettings from './pages/settings/AccountSettings';

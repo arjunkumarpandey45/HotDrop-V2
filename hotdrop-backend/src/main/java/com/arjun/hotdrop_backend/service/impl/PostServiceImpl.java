@@ -188,38 +188,83 @@ public class PostServiceImpl implements PostService {
                 .build();
 
         List<PostImage> postImages = new ArrayList<>();
-        for (MultipartFile file : files) {
-            Map<String, String> cloudMeta = cloudinaryService.uploadImageForPost(file);
-
-            PostImage imageEntity = PostImage.builder()
-                    .url(cloudMeta.get("url"))
-                    .publicId(cloudMeta.get("publicId"))
-                    .post(post)
-                    .build();
-
-            postImages.add(imageEntity);
-        }
-
-        post.setImages(postImages);
-
-        Post savedPost = postRepo.save(post);
-        log.info("Created post {} with id: {}", savedPost.getTitle(), savedPost.getId().toString());
-
-
-     TransactionSynchronizationManager.registerSynchronization(
-                new org.springframework.transaction.support.TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        if (cleanProjectUrl != null && !cleanProjectUrl.isBlank()) {
-                            postAsyncService.processTechStackAndStatusAsync(savedPost.getId(), cleanProjectUrl);
-                        }
-                        redisEvictionHelper.evictCacheEntriesByPrefix("userPostsPaged", "user:" + authenticatedUser.getId().toString());
-                        redisEvictionHelper.evictEntireCache("compiledFeed");
-                    }
+        List<String> uploadedPublicIds = new ArrayList<>();
+        try {
+            for (MultipartFile file : files) {
+                Map<String, String> cloudMeta = cloudinaryService.uploadImageForPost(file);
+                if (cloudMeta == null) {
+                    throw new IllegalStateException("Cloudinary upload returned null metadata.");
                 }
-        );
 
-        return mapToPostResponseDto(savedPost, hotdropId);
+                String url = cloudMeta.get("url");
+                String publicId = cloudMeta.get("publicId");
+
+                if (url == null || url.isBlank() || publicId == null || publicId.isBlank()) {
+                    throw new IllegalStateException("Cloudinary response missing required secure_url or public_id.");
+                }
+
+                uploadedPublicIds.add(publicId);
+
+                PostImage imageEntity = PostImage.builder()
+                        .url(url)
+                        .publicId(publicId)
+                        .post(post)
+                        .build();
+
+                postImages.add(imageEntity);
+            }
+
+            post.setImages(postImages);
+
+            Post savedPost = postRepo.save(post);
+            log.info("Created post {} with id: {}", savedPost.getTitle(), savedPost.getId().toString());
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            if (cleanProjectUrl != null && !cleanProjectUrl.isBlank()) {
+                                postAsyncService.processTechStackAndStatusAsync(savedPost.getId(), cleanProjectUrl);
+                            }
+                            redisEvictionHelper.evictCacheEntriesByPrefix("userPostsPaged", "user:" + authenticatedUser.getId().toString());
+                            redisEvictionHelper.evictEntireCache("compiledFeed");
+                        }
+                    }
+            );
+
+            return mapToPostResponseDto(savedPost, hotdropId);
+        } catch (RuntimeException uploadEx) {
+            cleanupUploadedImages(uploadedPublicIds, uploadEx, hotdropId);
+            throw uploadEx;
+        } catch (Exception uploadEx) {
+            cleanupUploadedImages(uploadedPublicIds, uploadEx, hotdropId);
+            throw new RuntimeException("Unexpected error during post creation", uploadEx);
+        }
+    }
+
+    private void cleanupUploadedImages(List<String> uploadedPublicIds, Exception parentEx, String hotdropId) {
+        if (uploadedPublicIds == null || uploadedPublicIds.isEmpty()) {
+            return;
+        }
+        log.warn("Post creation aborted for user: {}. Cleaning up {} uploaded Cloudinary image(s)...",
+                MaskUtils.maskIdentifier(hotdropId), uploadedPublicIds.size());
+
+        for (int i = uploadedPublicIds.size() - 1; i >= 0; i--) {
+            String publicId = uploadedPublicIds.get(i);
+            try {
+                boolean deleted = cloudinaryService.deleteImage(publicId);
+                if (!deleted) {
+                    String cleanupErrorMsg = "Failed to clean up orphaned Cloudinary image with public ID: " + publicId;
+                    log.error(cleanupErrorMsg);
+                    parentEx.addSuppressed(new RuntimeException(cleanupErrorMsg));
+                } else {
+                    log.info("Successfully cleaned up orphaned Cloudinary image with public ID: {}", publicId);
+                }
+            } catch (Exception cleanupEx) {
+                log.error("Exception occurred while deleting orphaned Cloudinary image with public ID: {}", publicId, cleanupEx);
+                parentEx.addSuppressed(cleanupEx);
+            }
+        }
     }
 
     @Override

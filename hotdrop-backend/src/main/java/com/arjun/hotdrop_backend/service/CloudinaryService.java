@@ -7,5 +7,5 @@ import java.util.Map;
 public interface CloudinaryService {
     Map<String, String> uploadImageForPost(MultipartFile file);
     Map<String, String> uploadImageForProfileImage(MultipartFile file);
-    void deleteImage(String publicId);
+    boolean deleteImage(String publicId);
 }
