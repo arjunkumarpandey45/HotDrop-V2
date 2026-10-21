@@ -23,6 +23,7 @@ import ContactUs from './pages/contact/ContactUs';
 import WhyHotDrop from './pages/about/WhyHotDrop';
 import { useAuthStore, useUIStore } from './store/useAuthStore';
 import { Slide, ToastContainer } from 'react-toastify';
+import { hasVisitedBefore, markAsVisited } from './utils/visitor';
 
 const isExemptPath = (pathname) => {
   return (
@@ -37,17 +38,9 @@ const isExemptPath = (pathname) => {
     pathname.startsWith('/oauth2/') ||
     pathname.startsWith('/verify') ||
     pathname.startsWith('/forgot-password') ||
-    pathname.startsWith('/resend-verification')
+    pathname.startsWith('/resend-verification') ||
+    pathname.startsWith('/user/')
   );
-};
-
-const isPageReload = () => {
-  if (typeof window === 'undefined') return false;
-  const navEntries = window.performance?.getEntriesByType?.('navigation');
-  if (navEntries && navEntries.length > 0) {
-    return navEntries[0].type === 'reload';
-  }
-  return window.performance?.navigation?.type === 1;
 };
 
 function HomePage() {
@@ -61,7 +54,8 @@ function HomePage() {
     );
   }
 
-  if (!isLoggedIn) {
+  if (!isLoggedIn && !hasVisitedBefore()) {
+    markAsVisited();
     return <Navigate to="/why-hotdrop" replace />;
   }
 
@@ -102,12 +96,18 @@ function AppLayout() {
   useEffect(() => {
     if (isCheckingAuth) return;
 
-    if (!isLoggedIn) {
-      const isReload = isPageReload();
-      const exempt = isExemptPath(location.pathname);
+    if (isLoggedIn) {
+      markAsVisited();
+      return;
+    }
 
-      if ((isReload || location.pathname === '/') && !exempt) {
+    if (!hasVisitedBefore()) {
+      const exempt = isExemptPath(location.pathname);
+      if (!exempt) {
+        markAsVisited();
         navigate('/why-hotdrop', { replace: true });
+      } else {
+        markAsVisited();
       }
     }
   }, [isCheckingAuth, isLoggedIn, location.pathname, navigate]);

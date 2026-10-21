@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import WhyHotDropSection from "../../components/common/WhyHotDropSection";
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
+import { markAsVisited } from "../../utils/visitor";
 
 const FAQS = [
   {
@@ -57,6 +58,9 @@ const FAQS = [
 ];
 
 export default function WhyHotDrop() {
+  useEffect(() => {
+    markAsVisited();
+  }, []);
   const navigate = useNavigate();
   const { isLoggedIn, user } = useAuthStore();
   const { openCreatePost } = useUIStore();
