@@ -15,7 +15,7 @@ import QuickTopicBar from "../../components/common/QuickTopicBar";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import TechFilterModal from "../../components/modals/TechFilterModal";
 import { toast } from "react-toastify";
-import { showLikeToast, showCommentToast, showErrorToast } from "../../toast/Toast";
+import { showErrorToast } from "../../toast/Toast";
 import CommentModal from "../../components/modals/CommentModal";
 import ImageModal from "../../components/modals/ImageModal"; 
 import PreviewModal from "../../components/modals/PreviewModal";
@@ -334,7 +334,7 @@ function SearchPage() {
         if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
           setImagePost((prev) => (prev ? applyFinal(prev) : null));
         }
-        showLikeToast(finalLiked);
+        
       }
     } catch (err) { 
       console.error("Like error on SearchPage, rolling back:", err);
@@ -376,7 +376,7 @@ function SearchPage() {
     try {
       const res = await API.post(`/posts/comment-to-post/${targetPostId}`, { text: commentText });
 
-      showCommentToast(commentText ? `"${commentText}"` : "Comment added!");
+      
       const newPopulatedComment = res.data?.data || res.data;
 
       const updatedPostObj = { 

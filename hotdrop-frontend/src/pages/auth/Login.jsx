@@ -26,7 +26,10 @@ const Login = () => {
   });
 
   const [loading, setLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
+
+  const isBusy = loading || Boolean(oauthLoading);
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -38,7 +41,7 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (loading) return;
+    if (isBusy) return;
 
     try {
       setLoading(true);
@@ -85,7 +88,13 @@ const Login = () => {
       <div className="relative z-10 w-full max-w-sm md:max-w-3xl lg:max-w-4xl">
         {/* Brand Header */}
         <div className="mb-6 text-center">
-          <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+          <Link
+            to="/"
+            className={`inline-block transition active:scale-95 hover:opacity-85 ${
+              isBusy ? "pointer-events-none opacity-50" : ""
+            }`}
+            tabIndex={isBusy ? -1 : 0}
+          >
             <h1 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900">
               <span className="text-orange-500">HOT</span>
               <span className="text-blue-600">DROP</span>
@@ -104,7 +113,7 @@ const Login = () => {
           className="relative overflow-hidden rounded-[28px] border border-white/80 bg-white/90 p-5 sm:p-7 md:p-8 shadow-[0_25px_70px_-15px_rgba(15,23,42,0.08),0_0_0_1px_rgba(226,232,240,0.6)] backdrop-blur-2xl"
         >
           <AnimatePresence>
-            {loading && (
+            {isBusy && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -115,7 +124,9 @@ const Login = () => {
                   <div className="h-12 w-12 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin" />
                 </div>
                 <p className="mt-3 text-xs font-semibold text-slate-700 animate-pulse">
-                  Authenticating your credentials...
+                  {oauthLoading
+                    ? `Connecting to ${oauthLoading === "github" ? "GitHub" : "Google"}...`
+                    : "Authenticating your credentials..."}
                 </p>
               </motion.div>
             )}
@@ -143,9 +154,10 @@ const Login = () => {
                         name="identifier"
                         value={formData.identifier}
                         onChange={handleChange}
+                        disabled={isBusy}
                         required
                         placeholder="you@domain.com or dev_handle"
-                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 py-2.5 pl-10 pr-4 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
                   </div>
@@ -157,7 +169,10 @@ const Login = () => {
                       </label>
                       <Link
                         to="/auth/resend-email"
-                        className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                        className={`text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline ${
+                          isBusy ? "pointer-events-none opacity-50" : ""
+                        }`}
+                        tabIndex={isBusy ? -1 : 0}
                       >
                         Verify Email
                       </Link>
@@ -171,14 +186,16 @@ const Login = () => {
                         name="password"
                         value={formData.password}
                         onChange={handleChange}
+                        disabled={isBusy}
                         required
                         placeholder="••••••••"
-                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 py-2.5 pl-10 pr-10 text-xs sm:text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                        className="w-full rounded-xl border border-slate-200/90 bg-slate-50/70 py-2.5 pl-10 pr-10 text-xs sm:text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer disabled:pointer-events-none disabled:opacity-50"
                         aria-label={showPassword ? "Hide password" : "Show password"}
                       >
                         {showPassword ? (
@@ -192,7 +209,10 @@ const Login = () => {
                     <div className="mt-1.5 flex justify-end">
                       <Link
                         to="/auth/forgot-password"
-                        className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                        className={`text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline ${
+                          isBusy ? "pointer-events-none opacity-50" : ""
+                        }`}
+                        tabIndex={isBusy ? -1 : 0}
                       >
                         Forgot Password?
                       </Link>
@@ -200,11 +220,11 @@ const Login = () => {
                   </div>
 
                   <button
-                    disabled={loading}
+                    disabled={isBusy}
                     type="submit"
                     className={`group relative mt-2 flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-xs uppercase tracking-wider text-white transition-all duration-300 ${
-                      loading
-                        ? "cursor-not-allowed bg-blue-400"
+                      isBusy
+                        ? "cursor-not-allowed bg-blue-400 opacity-80 pointer-events-none"
                         : "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/35 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
                     }`}
                   >
@@ -253,7 +273,12 @@ const Login = () => {
               </div>
 
               <div className="my-5 w-full">
-                <SocialAuthButtons mode="login" />
+                <SocialAuthButtons
+                  mode="login"
+                  disabled={isBusy}
+                  loadingProvider={oauthLoading}
+                  onOAuthStart={(provider) => setOauthLoading(provider)}
+                />
               </div>
 
               <div className="pt-3.5 border-t border-slate-200/70 space-y-2 text-[11px] text-slate-500">
@@ -275,7 +300,10 @@ const Login = () => {
               New to HotDrop?{" "}
               <Link
                 to="/signup"
-                className="font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                className={`font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors ${
+                  isBusy ? "pointer-events-none opacity-50" : ""
+                }`}
+                tabIndex={isBusy ? -1 : 0}
               >
                 Create Account
               </Link>

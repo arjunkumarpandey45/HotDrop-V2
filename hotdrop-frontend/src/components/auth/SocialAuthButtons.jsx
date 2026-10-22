@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8080";
 
 const GoogleIcon = () => (
@@ -31,8 +34,25 @@ const GithubIcon = ({ className = "h-5 w-5 fill-current text-white" }) => (
   </svg>
 );
 
-const SocialAuthButtons = ({ mode = "login" }) => {
+const SocialAuthButtons = ({
+  mode = "login",
+  disabled = false,
+  loadingProvider = null,
+  onOAuthStart,
+}) => {
+  const [internalLoading, setInternalLoading] = useState(null);
+
+  const currentLoading = loadingProvider || internalLoading;
+  const isGoogleLoading = currentLoading === "google";
+  const isGithubLoading = currentLoading === "github";
+  const isDisabled = disabled || Boolean(currentLoading);
+
   const handleOAuthLogin = (provider) => {
+    if (isDisabled) return;
+    setInternalLoading(provider);
+    if (typeof onOAuthStart === "function") {
+      onOAuthStart(provider);
+    }
     window.location.href = `${BACKEND_URL}/oauth2/authorization/${provider}`;
   };
 
@@ -42,20 +62,42 @@ const SocialAuthButtons = ({ mode = "login" }) => {
     <div className="flex flex-col gap-2.5 w-full">
       <button
         type="button"
+        disabled={isDisabled}
         onClick={() => handleOAuthLogin("google")}
-        className="group relative flex items-center justify-center gap-3 w-full py-2.5 px-4 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold transition-all duration-200 shadow-xs hover:shadow-md hover:border-slate-300 active:scale-[0.99] cursor-pointer"
+        className={`group relative flex items-center justify-center gap-3 w-full py-2.5 px-4 rounded-xl border border-slate-200/90 bg-white text-slate-800 text-xs sm:text-sm font-bold transition-all duration-200 shadow-xs ${
+          isDisabled
+            ? "cursor-not-allowed opacity-60 pointer-events-none"
+            : "hover:bg-slate-50 hover:shadow-md hover:border-slate-300 active:scale-[0.99] cursor-pointer"
+        }`}
       >
-        <GoogleIcon />
-        <span>{actionText} with Google</span>
+        {isGoogleLoading ? (
+          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+        ) : (
+          <GoogleIcon />
+        )}
+        <span>
+          {isGoogleLoading ? "Connecting to Google..." : `${actionText} with Google`}
+        </span>
       </button>
 
       <button
         type="button"
+        disabled={isDisabled}
         onClick={() => handleOAuthLogin("github")}
-        className="group relative flex items-center justify-center gap-3 w-full py-2.5 px-4 rounded-xl border border-slate-900 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition-all duration-200 shadow-sm hover:shadow-md hover:shadow-slate-900/20 active:scale-[0.99] cursor-pointer"
+        className={`group relative flex items-center justify-center gap-3 w-full py-2.5 px-4 rounded-xl border border-slate-900 bg-slate-900 text-white text-xs sm:text-sm font-bold transition-all duration-200 shadow-sm ${
+          isDisabled
+            ? "cursor-not-allowed opacity-60 pointer-events-none"
+            : "hover:bg-slate-800 hover:shadow-md hover:shadow-slate-900/20 active:scale-[0.99] cursor-pointer"
+        }`}
       >
-        <GithubIcon />
-        <span>{actionText} with GitHub</span>
+        {isGithubLoading ? (
+          <Loader2 className="h-5 w-5 animate-spin text-white" />
+        ) : (
+          <GithubIcon />
+        )}
+        <span>
+          {isGithubLoading ? "Connecting to GitHub..." : `${actionText} with GitHub`}
+        </span>
       </button>
     </div>
   );

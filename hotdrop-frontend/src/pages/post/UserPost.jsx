@@ -24,7 +24,7 @@ import PreviewModal from "../../components/modals/PreviewModal";
 import PostTags from "../../components/post/PostTags";
 import API from "../../api/Api";
 import { toast } from "react-toastify";
-import { showLikeToast, showCommentToast, showProjectDeletedToast, showErrorToast, showDeadLinkToast } from "../../toast/Toast";
+import { showProjectDeletedToast, showErrorToast, showDeadLinkToast } from "../../toast/Toast";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import dp from "../../assets/dp.jpg";
@@ -265,7 +265,7 @@ function UserPost({
         if (likePost && (likePost.id || likePost._id) === postId) {
           setLikePost((prev) => (prev ? applyFinal(prev) : null));
         }
-        showLikeToast(finalLiked);
+        
       }
     } catch (error) {
       console.error("Like error in UserPost, rolling back:", error);
@@ -367,7 +367,7 @@ function UserPost({
         text: textToSubmit,
       });
 
-      showCommentToast("Comment added!");
+      
       const rawComment = res.data?.data?.comment || res.data?.data || res.data;
       const newComment = {
         id: rawComment.id || rawComment._id || String(Date.now()),

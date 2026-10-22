@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   Flame,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import API from "../../api/Api";
 import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
 import { showErrorToast } from "../../toast/Toast";
@@ -31,9 +31,12 @@ export default function Signup() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(null);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const isBusy = loading || Boolean(oauthLoading);
 
   const handleHotdropIdBlur = (e) => {
     const val = e.target.value?.trim();
@@ -51,6 +54,8 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (isBusy) return;
 
     const cleanHotdropId = formData.hotdropId?.trim();
     if (cleanHotdropId && !/^[a-zA-Z0-9_]+$/.test(cleanHotdropId)) {
@@ -96,7 +101,11 @@ export default function Signup() {
     } catch (err) {
       setSuccess(false);
       const errorData = err.response?.data;
-      const errMsg = errorData?.validationErrors?.hotdropId || errorData?.message || errorData?.error || "Something went wrong.";
+      const errMsg =
+        errorData?.validationErrors?.hotdropId ||
+        errorData?.message ||
+        errorData?.error ||
+        "Something went wrong.";
       setMessage(errMsg);
       showErrorToast(errMsg);
     } finally {
@@ -119,7 +128,13 @@ export default function Signup() {
             <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
             <span>Join HotDrop</span>
           </div>
-          <Link to="/" className="inline-block transition active:scale-95 hover:opacity-85">
+          <Link
+            to="/"
+            className={`inline-block transition active:scale-95 hover:opacity-85 ${
+              isBusy ? "pointer-events-none opacity-50" : ""
+            }`}
+            tabIndex={isBusy ? -1 : 0}
+          >
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 leading-tight">
               <span className="text-orange-500">HOT</span>
               <span className="text-blue-600">DROP</span>
@@ -137,6 +152,26 @@ export default function Signup() {
           transition={{ duration: 0.35 }}
           className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/95 p-5 sm:p-6 md:p-7 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.07)] backdrop-blur-xl"
         >
+          <AnimatePresence>
+            {isBusy && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/85 backdrop-blur-md"
+              >
+                <div className="relative flex items-center justify-center">
+                  <div className="h-12 w-12 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin" />
+                </div>
+                <p className="mt-3 text-xs font-semibold text-slate-700 animate-pulse">
+                  {oauthLoading
+                    ? `Connecting to ${oauthLoading === "github" ? "GitHub" : "Google"}...`
+                    : "Creating your developer account..."}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {message && (
             <div
               className={`mb-3.5 flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all duration-200 ${
@@ -178,9 +213,10 @@ export default function Signup() {
                           name="firstName"
                           value={formData.firstName}
                           onChange={handleChange}
+                          disabled={isBusy}
                           required
                           placeholder="John"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -197,9 +233,10 @@ export default function Signup() {
                           name="lastName"
                           value={formData.lastName}
                           onChange={handleChange}
+                          disabled={isBusy}
                           required
                           placeholder="Doe"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -220,9 +257,10 @@ export default function Signup() {
                           value={formData.hotdropId}
                           onChange={handleChange}
                           onBlur={handleHotdropIdBlur}
+                          disabled={isBusy}
                           required
                           placeholder="dev_handle"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -239,9 +277,10 @@ export default function Signup() {
                           name="email"
                           value={formData.email}
                           onChange={handleChange}
+                          disabled={isBusy}
                           required
                           placeholder="you@domain.com"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs sm:text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                       </div>
                     </div>
@@ -260,14 +299,16 @@ export default function Signup() {
                         name="password"
                         value={formData.password}
                         onChange={handleChange}
+                        disabled={isBusy}
                         required
                         placeholder="••••••••"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-8 text-xs sm:text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-8 text-xs sm:text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded cursor-pointer disabled:pointer-events-none disabled:opacity-50"
                         aria-label={showPassword ? "Hide password" : "Show password"}
                       >
                         {showPassword ? (
@@ -282,8 +323,8 @@ export default function Signup() {
                   {/* Submit Button */}
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="group relative mt-1 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-bold text-xs uppercase tracking-wider text-white transition-all duration-200 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-70"
+                    disabled={isBusy}
+                    className="group relative mt-1 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-bold text-xs uppercase tracking-wider text-white transition-all duration-200 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 disabled:pointer-events-none"
                   >
                     {loading ? (
                       <>
@@ -335,7 +376,12 @@ export default function Signup() {
               </div>
 
               <div className="my-3.5 w-full">
-                <SocialAuthButtons mode="signup" />
+                <SocialAuthButtons
+                  mode="signup"
+                  disabled={isBusy}
+                  loadingProvider={oauthLoading}
+                  onOAuthStart={(provider) => setOauthLoading(provider)}
+                />
               </div>
 
               <div className="pt-3 border-t border-slate-200/70 space-y-1.5 text-[11px] text-slate-500">
@@ -347,7 +393,6 @@ export default function Signup() {
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>No password setup required</span>
                 </div>
-                
               </div>
             </div>
           </div>
@@ -358,7 +403,10 @@ export default function Signup() {
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                className={`font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors ${
+                  isBusy ? "pointer-events-none opacity-50" : ""
+                }`}
+                tabIndex={isBusy ? -1 : 0}
               >
                 Login
               </Link>

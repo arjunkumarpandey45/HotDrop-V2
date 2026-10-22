@@ -11,7 +11,7 @@ import QuickTopicBar from "../../components/common/QuickTopicBar";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import TechFilterModal from "../../components/modals/TechFilterModal";
 import { toast } from "react-toastify";
-import { showLikeToast, showCommentToast, showErrorToast } from "../../toast/Toast";
+import { showErrorToast } from "../../toast/Toast";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
 import ShareModal from "../../components/modals/ShareModal";
@@ -291,7 +291,6 @@ function AllPost() {
         setPosts((prev) => prev.map(applyFinal));
         setImagePost((prev) => (prev ? applyFinal(prev) : null));
         setLikePost((prev) => (prev ? applyFinal(prev) : null));
-        showLikeToast(finalLiked);
       }
     } catch (err) {
       console.error("Like error, rolling back:", err);
@@ -335,7 +334,7 @@ function AllPost() {
     try {
       const res = await API.post(`/posts/comment-to-post/${targetPostId}`, { text: finalCommentText });
 
-      showCommentToast(finalCommentText ? `"${finalCommentText}"` : "Comment added!");
+      
       const newPopulatedComment = res.data?.data || res.data;
 
       const updatedPostObj = { 

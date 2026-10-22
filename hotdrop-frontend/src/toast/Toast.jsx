@@ -76,84 +76,9 @@ const toastConfig = {
 
 const getAutoCloseDuration = () => 1500;
 
-const showLikeToast = (isLiked = true) => {
-  const msg = isLiked ? "Added to your liked drops" : "Removed from liked drops";
-  toast(
-    <div className="relative flex items-center gap-3.5 pl-5 pr-4 py-3.5 font-sans overflow-hidden min-w-0 w-full">
-      <div
-        className={`absolute left-0 top-0 bottom-0 w-1.5 ${
-          isLiked
-            ? "bg-gradient-to-b from-rose-500 via-pink-500 to-red-500"
-            : "bg-slate-700"
-        }`}
-      />
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg transition-all duration-300 ${
-          isLiked
-            ? "bg-gradient-to-tr from-rose-600 via-rose-500 to-pink-500 shadow-rose-500/40 ring-4 ring-rose-500/15"
-            : "bg-slate-800 shadow-slate-900/20 ring-4 ring-slate-800/15"
-        }`}
-      >
-        <svg
-          aria-hidden="true"
-          className={`h-5 w-5 fill-current ${isLiked ? "animate-pulse" : ""}`}
-          viewBox="0 0 24 24"
-        >
-          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-        </svg>
-      </div>
-      <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-black uppercase tracking-wider text-slate-900">
-            {isLiked ? "Drop Liked" : "Unliked"}
-          </span>
-          <span className="text-xs">{isLiked ? "❤️" : "💔"}</span>
-        </div>
-        <AutoScrollingText
-          text={msg}
-          className="text-[11px] font-semibold text-slate-500 mt-0.5"
-        />
-      </div>
-    </div>,
-    {
-      ...toastConfig,
-      className: `bg-white/95 backdrop-blur-xl border ${
-        isLiked
-          ? "border-rose-200/90 shadow-rose-900/10"
-          : "border-slate-200/90 shadow-slate-900/10"
-      } rounded-3xl shadow-2xl p-0 min-h-[54px]`,
-      autoClose: 1500,
-    }
-  );
-};
+const showLikeToast = () => {};
 
-const showCommentToast = (msg = "Comment posted!") => {
-  toast(
-    <div className="relative flex items-center gap-3.5 pl-5 pr-4 py-3.5 font-sans overflow-hidden min-w-0 w-full">
-      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-blue-500 via-indigo-500 to-cyan-500" />
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 text-white shadow-lg shadow-blue-500/40 ring-4 ring-blue-500/15">
-        <svg aria-hidden="true" className="h-5 w-5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.625m3.75 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12.375m3.75 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a.75.75 0 01-1.018-.769 5.86 5.86 0 011.666-3.805C4.85 15.006 4.5 13.548 4.5 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
-        </svg>
-      </div>
-      <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-black uppercase tracking-wider text-slate-900">Comment Added</span>
-          <span className="text-xs">💬</span>
-        </div>
-        <AutoScrollingText
-          text={msg}
-          className="text-[11px] font-semibold text-slate-600 mt-0.5"
-        />
-      </div>
-    </div>,
-    {
-      ...toastConfig,
-      className: "bg-white/95 backdrop-blur-xl border border-blue-200/90 rounded-3xl shadow-2xl shadow-blue-900/10 p-0 min-h-[54px]",
-      autoClose: getAutoCloseDuration(msg, 2400),
-    }
-  );
-};
+const showCommentToast = () => {};
 
 const showCommentDeletedToast = (msg = "Comment deleted.") => {
   toast(

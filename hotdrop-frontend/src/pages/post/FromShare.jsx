@@ -21,10 +21,10 @@ import ImageModal from "../../components/modals/ImageModal";
 import PreviewModal from "../../components/modals/PreviewModal";
 import PostTags from "../../components/post/PostTags";
 import API from "../../api/Api";
-import { showCommentToast, showErrorToast, showDeadLinkToast } from "../../toast/Toast";
+import { showErrorToast, showDeadLinkToast } from "../../toast/Toast";
 import dp from "../../assets/dp.jpg";
 import { AnimatePresence } from "framer-motion";
-import { toast } from "react-toastify";
+
 
 const postShareCache = new Map();
 
@@ -121,7 +121,7 @@ function FromShare() {
           likeCount: finalLikeCount,
           liked: finalLiked,
         } : null));
-        toast.success(finalLiked ? "Drop liked! ❤️" : "Unliked");
+        
       }
     } catch (error) {
       // Rollback on error
@@ -173,7 +173,7 @@ function FromShare() {
       setImagePost(updateFn);
 
       setCommentText("");
-      showCommentToast("Comment added!");
+      
     } catch (error) {
       console.error("Comment submit error in FromShare:", error);
       if (error.response?.status !== 429) {
