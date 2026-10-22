@@ -12,6 +12,9 @@ management:
       enabled: true
     health:
       show-details: never
+  health:
+    mail:
+      enabled: false
   prometheus:
     metrics:
       export:
@@ -110,7 +113,16 @@ spring:
           ssl:
             trust: "*"
 
+brevo:
+  api:
+    key: ${BREVO_API_KEY:${SMTP_PASS:}}
+    url: ${BREVO_API_URL:https://api.brevo.com/v3/smtp/email}
+  sender:
+    name: ${BREVO_SENDER_NAME:HotDrop Support}
+    email: ${BREVO_USER_EMAIL:${SMTP_USER:hotdrop1229@gmail.com}}
+
 app:
+  frontend-url: ${FRONTEND_URL:https://hot-drop-v2-eight.vercel.app}
   cookie:
     secure: ${COOKIE_SECURE:false}
     same-site: ${COOKIE_SAME_SITE:Lax}
