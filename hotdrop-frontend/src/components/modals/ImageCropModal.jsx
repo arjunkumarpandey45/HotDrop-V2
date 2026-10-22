@@ -21,11 +21,18 @@ function ImageCropModal({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imgDimensions, setImgDimensions] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef({ x: 0, y: 0 });
-  const offsetRef = useRef({ x: 0, y: 0 });
+
+  const cropBoxRef = useRef(null);
   const imgRef = useRef(null);
+  const panRef = useRef({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const isDraggingRef = useRef(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const panStartRef = useRef({ x: 0, y: 0 });
+  const pinchDistRef = useRef(0);
+  const zoomStartRef = useRef(1);
 
   // Sync aspect ratio prop
   useEffect(() => {
@@ -34,16 +41,11 @@ function ImageCropModal({
     }
   }, [aspectRatio]);
 
-  // Keep offsetRef in sync
-  useEffect(() => {
-    offsetRef.current = offset;
-  }, [offset]);
-
   const config = ASPECT_RATIOS[currentRatio] || ASPECT_RATIOS["1:1"];
   const CROP_BOX_W = config.width;
   const CROP_BOX_H = config.height;
 
-  // Calculate base scale so image completely covers the crop box
+  // Calculate base scale so the image completely fills the crop box
   const baseScale =
     imgDimensions.width && imgDimensions.height
       ? Math.max(
@@ -56,126 +58,182 @@ function ImageCropModal({
   const scaledWidth = imgDimensions.width * currentScale;
   const scaledHeight = imgDimensions.height * currentScale;
 
-  // Clamp offsets so crop area is always covered
-  const clampOffset = useCallback(
+  // Clamp pan so the image always covers the entire crop box without black borders
+  const clampPan = useCallback(
     (x, y, scale = currentScale, boxW = CROP_BOX_W, boxH = CROP_BOX_H) => {
+      if (!imgDimensions.width || !imgDimensions.height) return { x: 0, y: 0 };
       const sw = imgDimensions.width * scale;
       const sh = imgDimensions.height * scale;
-      const minX = boxW - sw;
-      const maxX = 0;
-      const minY = boxH - sh;
-      const maxY = 0;
+      const maxPanX = Math.max(0, (sw - boxW) / 2);
+      const maxPanY = Math.max(0, (sh - boxH) / 2);
       return {
-        x: Math.min(maxX, Math.max(minX, x)),
-        y: Math.min(maxY, Math.max(minY, y)),
+        x: Math.min(maxPanX, Math.max(-maxPanX, x)),
+        y: Math.min(maxPanY, Math.max(-maxPanY, y)),
       };
     },
     [currentScale, imgDimensions.width, imgDimensions.height, CROP_BOX_W, CROP_BOX_H]
   );
 
-  // Center image when imageSrc or currentRatio changes
+  // Center image when imageSrc or currentRatio changes or modal opens
   useEffect(() => {
-    if (!imageSrc) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!isOpen || !imageSrc) return;
     setImageLoaded(false);
     setZoom(1);
+    zoomRef.current = 1;
+    setPan({ x: 0, y: 0 });
+    panRef.current = { x: 0, y: 0 };
 
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => {
       setImgDimensions({ width: img.naturalWidth, height: img.naturalHeight });
-      const bScale = Math.max(
-        CROP_BOX_W / img.naturalWidth,
-        CROP_BOX_H / img.naturalHeight
-      );
-      const initialW = img.naturalWidth * bScale;
-      const initialH = img.naturalHeight * bScale;
-      const initialOffset = {
-        x: (CROP_BOX_W - initialW) / 2,
-        y: (CROP_BOX_H - initialH) / 2,
-      };
-      setOffset(initialOffset);
-      offsetRef.current = initialOffset;
       setImageLoaded(true);
     };
     img.src = imageSrc;
-  }, [imageSrc, currentRatio, CROP_BOX_W, CROP_BOX_H]);
+  }, [isOpen, imageSrc, currentRatio]);
 
-  // Handle Zoom change
-  const handleZoomChange = (newZoom) => {
-    const clampedZoom = Math.min(3, Math.max(1, newZoom));
-    const newScale = baseScale * clampedZoom;
-    const centerPointX = CROP_BOX_W / 2;
-    const centerPointY = CROP_BOX_H / 2;
-    const currentRelX = (centerPointX - offset.x) / currentScale;
-    const currentRelY = (centerPointY - offset.y) / currentScale;
+  // Handle Zoom change — zooms symmetrically into the center of the crop viewport
+  const handleZoomChange = useCallback(
+    (newZoom) => {
+      const clampedZoom = Math.min(3, Math.max(1, newZoom));
+      const newScale = baseScale * clampedZoom;
+      const scaleRatio = currentScale > 0 ? newScale / currentScale : 1;
 
-    const newX = centerPointX - currentRelX * newScale;
-    const newY = centerPointY - currentRelY * newScale;
+      // Scale pan relative to center
+      const currentP = panRef.current;
+      const unclampedX = currentP.x * scaleRatio;
+      const unclampedY = currentP.y * scaleRatio;
+      const nextPan = clampPan(unclampedX, unclampedY, newScale);
 
-    setZoom(clampedZoom);
-    setOffset(clampOffset(newX, newY, newScale));
-  };
+      setZoom(clampedZoom);
+      zoomRef.current = clampedZoom;
+      setPan(nextPan);
+      panRef.current = nextPan;
+    },
+    [baseScale, currentScale, clampPan]
+  );
 
-  // Mouse Drag handlers
+  // Mouse drag handlers
   const handleMouseDown = (e) => {
     e.preventDefault();
+    isDraggingRef.current = true;
     setIsDragging(true);
     dragStartRef.current = {
-      x: e.clientX - offsetRef.current.x,
-      y: e.clientY - offsetRef.current.y,
+      x: e.clientX,
+      y: e.clientY,
     };
+    panStartRef.current = { ...panRef.current };
   };
 
   const handleMouseMove = useCallback(
     (e) => {
-      if (!isDragging) return;
-      const nextX = e.clientX - dragStartRef.current.x;
-      const nextY = e.clientY - dragStartRef.current.y;
-      setOffset(clampOffset(nextX, nextY));
+      if (!isDraggingRef.current) return;
+      const dx = e.clientX - dragStartRef.current.x;
+      const dy = e.clientY - dragStartRef.current.y;
+      const nextPan = clampPan(panStartRef.current.x + dx, panStartRef.current.y + dy);
+      panRef.current = nextPan;
+      setPan(nextPan);
     },
-    [isDragging, clampOffset]
+    [clampPan]
   );
 
   const handleMouseUp = useCallback(() => {
+    isDraggingRef.current = false;
     setIsDragging(false);
   }, []);
 
-  // Touch Drag handlers
+  // Touch drag & pinch handlers
   const handleTouchStart = (e) => {
     if (e.touches.length === 1) {
+      isDraggingRef.current = true;
       setIsDragging(true);
       dragStartRef.current = {
-        x: e.touches[0].clientX - offsetRef.current.x,
-        y: e.touches[0].clientY - offsetRef.current.y,
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
       };
+      panStartRef.current = { ...panRef.current };
+    } else if (e.touches.length === 2) {
+      isDraggingRef.current = false;
+      setIsDragging(false);
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchDistRef.current = dist;
+      zoomStartRef.current = zoomRef.current;
     }
   };
 
   const handleTouchMove = useCallback(
     (e) => {
-      if (!isDragging || e.touches.length !== 1) return;
-      const nextX = e.touches[0].clientX - dragStartRef.current.x;
-      const nextY = e.touches[0].clientY - dragStartRef.current.y;
-      setOffset(clampOffset(nextX, nextY));
+      if (e.touches.length === 1 && isDraggingRef.current) {
+        if (e.cancelable) e.preventDefault();
+        const dx = e.touches[0].clientX - dragStartRef.current.x;
+        const dy = e.touches[0].clientY - dragStartRef.current.y;
+        const nextPan = clampPan(panStartRef.current.x + dx, panStartRef.current.y + dy);
+        panRef.current = nextPan;
+        setPan(nextPan);
+      } else if (e.touches.length === 2 && pinchDistRef.current > 0) {
+        if (e.cancelable) e.preventDefault();
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const factor = dist / pinchDistRef.current;
+        handleZoomChange(zoomStartRef.current * factor);
+      }
     },
-    [isDragging, clampOffset]
+    [clampPan, handleZoomChange]
   );
 
   const handleTouchEnd = useCallback(() => {
+    isDraggingRef.current = false;
     setIsDragging(false);
+    pinchDistRef.current = 0;
   }, []);
 
-  // Reset to default crop position
+  // Attach global drag listeners while dragging
+  useEffect(() => {
+    if (isDragging) {
+      window.addEventListener("mousemove", handleMouseMove);
+      window.addEventListener("mouseup", handleMouseUp);
+      window.addEventListener("touchmove", handleTouchMove, { passive: false });
+      window.addEventListener("touchend", handleTouchEnd);
+      window.addEventListener("touchcancel", handleTouchEnd);
+    }
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("touchcancel", handleTouchEnd);
+    };
+  }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd]);
+
+  // Wheel zoom handler on crop viewport
+  useEffect(() => {
+    const el = cropBoxRef.current;
+    if (!el) return;
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      const zoomDelta = -e.deltaY * 0.002;
+      handleZoomChange(zoomRef.current + zoomDelta);
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [handleZoomChange]);
+
+  // Reset to default zoom and centered position
   const handleReset = () => {
     setZoom(1);
-    const initialOffset = {
-      x: (CROP_BOX_W - imgDimensions.width * baseScale) / 2,
-      y: (CROP_BOX_H - imgDimensions.height * baseScale) / 2,
-    };
-    setOffset(initialOffset);
+    zoomRef.current = 1;
+    setPan({ x: 0, y: 0 });
+    panRef.current = { x: 0, y: 0 };
   };
 
-  // Export cropped image
+  // Export cropped image slice with pixel-perfect match to viewport
   const handleApplyCrop = () => {
     if (!imageLoaded || !imgRef.current) return;
 
@@ -184,11 +242,30 @@ function ImageCropModal({
     canvas.height = config.outHeight;
     const ctx = canvas.getContext("2d");
 
-    const sourceX = Math.max(0, -offset.x / currentScale);
-    const sourceY = Math.max(0, -offset.y / currentScale);
-    const sourceWidth = CROP_BOX_W / currentScale;
-    const sourceHeight = CROP_BOX_H / currentScale;
+    // In preview coordinates, image top-left is at:
+    // left: (CROP_BOX_W - scaledWidth) / 2 + pan.x
+    // top: (CROP_BOX_H - scaledHeight) / 2 + pan.y
+    // Distance from image top-left to crop box top-left:
+    const cropBoxLeftInImage = (scaledWidth - CROP_BOX_W) / 2 - pan.x;
+    const cropBoxTopInImage = (scaledHeight - CROP_BOX_H) / 2 - pan.y;
 
+    // Convert to natural original image dimensions:
+    const naturalCropW = CROP_BOX_W / currentScale;
+    const naturalCropH = CROP_BOX_H / currentScale;
+
+    const sourceX = Math.max(
+      0,
+      Math.min(imgDimensions.width - naturalCropW, cropBoxLeftInImage / currentScale)
+    );
+    const sourceY = Math.max(
+      0,
+      Math.min(imgDimensions.height - naturalCropH, cropBoxTopInImage / currentScale)
+    );
+    const sourceWidth = Math.min(imgDimensions.width - sourceX, naturalCropW);
+    const sourceHeight = Math.min(imgDimensions.height - sourceY, naturalCropH);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
       imgRef.current,
       sourceX,
@@ -215,21 +292,6 @@ function ImageCropModal({
       0.92
     );
   };
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      window.addEventListener("touchmove", handleTouchMove);
-      window.addEventListener("touchend", handleTouchEnd);
-    }
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-      window.removeEventListener("touchmove", handleTouchMove);
-      window.removeEventListener("touchend", handleTouchEnd);
-    };
-  }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd]);
 
   if (!isOpen || !imageSrc) return null;
 
@@ -264,7 +326,13 @@ function ImageCropModal({
               <button
                 key={ratioKey}
                 type="button"
-                onClick={() => setCurrentRatio(ratioKey)}
+                onClick={() => {
+                  setCurrentRatio(ratioKey);
+                  setZoom(1);
+                  zoomRef.current = 1;
+                  setPan({ x: 0, y: 0 });
+                  panRef.current = { x: 0, y: 0 };
+                }}
                 className={`px-3 py-1 text-xs font-bold rounded-xl transition cursor-pointer ${
                   currentRatio === ratioKey
                     ? "bg-blue-600 text-white shadow-xs"
@@ -280,7 +348,8 @@ function ImageCropModal({
         {/* Crop Viewport */}
         <div className="p-4 sm:p-5 flex flex-col items-center">
           <div
-            className="relative overflow-hidden rounded-2xl bg-slate-950 select-none shadow-inner cursor-grab active:cursor-grabbing border border-slate-200 flex items-center justify-center"
+            ref={cropBoxRef}
+            className="relative overflow-hidden rounded-2xl bg-slate-950 select-none shadow-inner cursor-grab active:cursor-grabbing border border-slate-200 touch-none"
             style={{ width: CROP_BOX_W, height: CROP_BOX_H }}
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
@@ -289,13 +358,19 @@ function ImageCropModal({
               <img
                 ref={imgRef}
                 src={imageSrc}
+                crossOrigin="anonymous"
                 alt="Crop preview"
                 draggable={false}
                 style={{
+                  position: "absolute",
                   width: `${scaledWidth}px`,
                   height: `${scaledHeight}px`,
-                  transform: `translate(${offset.x}px, ${offset.y}px)`,
+                  left: `${(CROP_BOX_W - scaledWidth) / 2 + pan.x}px`,
+                  top: `${(CROP_BOX_H - scaledHeight) / 2 + pan.y}px`,
                   maxWidth: "none",
+                  maxHeight: "none",
+                  userSelect: "none",
+                  pointerEvents: "none",
                 }}
                 className="pointer-events-none select-none"
               />
@@ -316,7 +391,7 @@ function ImageCropModal({
           </div>
 
           <p className="mt-2 text-[11px] text-slate-400 font-medium">
-            Drag to reposition image
+            Drag to reposition • Scroll or use slider to zoom
           </p>
 
           {/* Controls: Zoom slider & Reset */}
