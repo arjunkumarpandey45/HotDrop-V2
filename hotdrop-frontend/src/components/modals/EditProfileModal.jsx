@@ -10,10 +10,9 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import dp from "../../assets/dp.jpg";
 import { showErrorToast } from "../../toast/Toast";
-import { safeCompressImage } from "../../utils/imageUploadUtil";
 
 const Github = ({ size = 14, className = "" }) => (
   <svg
@@ -69,7 +68,6 @@ const LEETCODE_REGEX = /^(https?:\/\/)?(www\.)?leetcode\.com\/(u\/)?[\w-]+\/?$/i
 
 
 function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
-  const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
@@ -127,7 +125,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
     }
   };
 
-  const handleImageChange = async (e) => {
+  const handleImageChange = (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -137,17 +135,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
       return;
     }
 
-    try {
-      const processed = await safeCompressImage(file, {
-        maxDimension: 1200,
-        quality: 0.85,
-        thresholdBytes: 2 * 1024 * 1024,
-      });
-      setSelectedFile(processed);
-    } catch (err) {
-      console.warn("Image processing fallback:", err);
-      setSelectedFile(file);
-    }
+    setSelectedFile(file);
   };
 
   const validateForm = () => {
@@ -253,12 +241,8 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 custom-scrollbar">
 
           <div className="flex flex-col items-center justify-center gap-2">
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="relative group w-28 h-28 select-none cursor-pointer"
-              title="Click or tap to change picture"
-            >
-              <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02] pointer-events-none">
+            <div className="relative group w-28 h-28">
+              <div className="w-full h-full rounded-full overflow-hidden border-4 border-white shadow-xl ring-2 ring-slate-100 bg-slate-50 transition-transform duration-300 group-hover:scale-[1.02]">
                 {preview ? (
                   <img
                     src={preview}
@@ -275,10 +259,15 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                   </div>
                 )}
               </div>
-              <div className="absolute inset-0 hidden sm:flex flex-col items-center justify-center bg-slate-900/50 backdrop-blur-[2px] rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200 text-white pointer-events-none">
-                <Camera size={22} className="mb-0.5" />
-                <span className="text-[10px] font-semibold tracking-wide">Change</span>
-              </div>
+              <label className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition cursor-pointer">
+                <Camera size={24} className="text-white" />
+                <input
+                  type="file"
+                  hidden
+                  accept="image/*"
+                  onChange={handleImageChange}
+                />
+              </label>
               <span
                 className="absolute bottom-0 right-0 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg ring-2 ring-white active:scale-95 transition pointer-events-none flex items-center justify-center z-10"
                 title="Change profile picture"
@@ -286,24 +275,16 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
               >
                 <Camera size={14} />
               </span>
+            </div>
+            <label className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline">
+              Tap or click picture to update
               <input
-                id="edit-profile-avatar-input"
-                ref={fileInputRef}
                 type="file"
+                hidden
                 accept="image/*"
                 onChange={handleImageChange}
-                onClick={(e) => e.stopPropagation()}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20 rounded-full"
-                aria-label="Change profile picture"
               />
-            </div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline bg-transparent border-0 p-0"
-            >
-              Tap or click picture to update
-            </button>
+            </label>
           </div>
 
           <div className="space-y-5">

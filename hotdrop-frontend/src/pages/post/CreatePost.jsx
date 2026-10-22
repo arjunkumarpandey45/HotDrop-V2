@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from "react";
-import { safeCompressImage } from "../../utils/imageUploadUtil";
+import { useState, useEffect } from "react";
 import {
     X,
     Type,
@@ -169,7 +168,6 @@ const CreatePost = ({ isOpen, onClose }) => {
     };
 
     const [formData, setFormData] = useState(initialFormState);
-    const postFileInputRef = useRef(null);
     const [imagePreviews, setImagePreviews] = useState([]);
 
     useEffect(() => {
@@ -274,7 +272,7 @@ const CreatePost = ({ isOpen, onClose }) => {
         }
     };
 
-    const handleImageChange = async (e) => {
+    const handleImageChange = (e) => {
         const rawFiles = Array.from(e.target.files || []);
         e.target.value = "";
         if (rawFiles.length === 0) return;
@@ -284,27 +282,10 @@ const CreatePost = ({ isOpen, onClose }) => {
             return;
         }
 
-        try {
-            const processedFiles = await Promise.all(
-                rawFiles.map((file) =>
-                    safeCompressImage(file, {
-                        maxDimension: 1600,
-                        quality: 0.82,
-                        thresholdBytes: 2 * 1024 * 1024,
-                    })
-                )
-            );
-            setFormData((prev) => ({
-                ...prev,
-                images: [...prev.images, ...processedFiles],
-            }));
-        } catch (err) {
-            console.warn("Image processing fallback in CreatePost:", err);
-            setFormData((prev) => ({
-                ...prev,
-                images: [...prev.images, ...rawFiles],
-            }));
-        }
+        setFormData((prev) => ({
+            ...prev,
+            images: [...prev.images, ...rawFiles],
+        }));
     };
 
     const removeImage = (index) => {
@@ -544,27 +525,19 @@ const CreatePost = ({ isOpen, onClose }) => {
                             ))}
 
                             {formData.images.length < 3 && (
-                                <div
-                                    onClick={() => postFileInputRef.current?.click()}
-                                    className="relative w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center hover:bg-blue-50/50 hover:border-blue-400 transition overflow-hidden cursor-pointer"
-                                    title="Click to add screenshot"
-                                >
+                                <label className="w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50/50 hover:border-blue-400 transition">
                                     <input
-                                        id="create-post-screenshots"
-                                        ref={postFileInputRef}
                                         type="file"
                                         multiple
                                         accept="image/*"
                                         onChange={handleImageChange}
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
-                                        aria-label="Add project screenshot"
+                                        className="hidden"
                                     />
-                                    <ImagePlus className="h-5 w-5 text-slate-400 pointer-events-none" />
-                                    <span className="text-[9px] font-bold text-slate-400 mt-1 pointer-events-none select-none">
+                                    <ImagePlus className="h-5 w-5 text-slate-400" />
+                                    <span className="text-[9px] font-bold text-slate-400 mt-1">
                                         Add Image
                                     </span>
-                                </div>
+                                </label>
                             )}
                         </div>
                         <p className="text-[10px] text-slate-400 mt-2 italic">
