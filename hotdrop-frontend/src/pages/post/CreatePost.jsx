@@ -13,7 +13,10 @@ import {
     AlertCircle,
     Loader2,
     Tag,
+    Info,
+    Crop,
 } from "lucide-react";
+import ImageCropModal from "../../components/modals/ImageCropModal";
 import API from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
 import { showPostErrorToast, showPostSuccessToast } from "../../toast/Toast";
@@ -169,6 +172,9 @@ const CreatePost = ({ isOpen, onClose }) => {
 
     const [formData, setFormData] = useState(initialFormState);
     const [imagePreviews, setImagePreviews] = useState([]);
+    const [imageToCrop, setImageToCrop] = useState(null);
+    const [isCropModalOpen, setIsCropModalOpen] = useState(false);
+    const [croppingIndex, setCroppingIndex] = useState(null);
 
     useEffect(() => {
         const urls = formData.images.map((img) => URL.createObjectURL(img));
@@ -282,10 +288,52 @@ const CreatePost = ({ isOpen, onClose }) => {
             return;
         }
 
+        // If 1 image selected, open cropper directly
+        if (rawFiles.length === 1) {
+            const reader = new FileReader();
+            reader.onload = () => {
+                setImageToCrop(reader.result);
+                setCroppingIndex(null);
+                setIsCropModalOpen(true);
+            };
+            reader.readAsDataURL(rawFiles[0]);
+            return;
+        }
+
         setFormData((prev) => ({
             ...prev,
             images: [...prev.images, ...rawFiles],
         }));
+    };
+
+    const handleStartCropExisting = (index) => {
+        const file = formData.images[index];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            setImageToCrop(reader.result);
+            setCroppingIndex(index);
+            setIsCropModalOpen(true);
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleCropComplete = (croppedFile) => {
+        if (croppingIndex !== null) {
+            setFormData((prev) => {
+                const updated = [...prev.images];
+                updated[croppingIndex] = croppedFile;
+                return { ...prev, images: updated };
+            });
+        } else {
+            setFormData((prev) => ({
+                ...prev,
+                images: [...prev.images, croppedFile],
+            }));
+        }
+        setIsCropModalOpen(false);
+        setCroppingIndex(null);
     };
 
     const removeImage = (index) => {
@@ -449,48 +497,62 @@ const CreatePost = ({ isOpen, onClose }) => {
                         </button>
                     </div>
 
-                    <div className="relative">
-                         <div className="relative">
-                        <Hash className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-                        <input
-                            type="text"
-                            placeholder="React, Tailwind, Spring Boot..."
-                            value={formData.tags}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setFormData({ ...formData, tags: val });
-                                setTags(val.split(",").map(t => t.trim()).filter(Boolean));
-                            }}
-                        />
-                    </div>
-
-                    {/* 🌟 Auto-Detected Chips UI */}
-                    {tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                            {tags.map((tag, idx) => (
-                                <span
-                                    key={`${tag}-${idx}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg bg-blue-50 text-blue-600 border border-blue-200"
-                                >
-                                    #{tag}
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            const updated = tags.filter((_, i) => i !== idx);
-                                            setTags(updated);
-                                            setFormData({ ...formData, tags: updated.join(", ") });
-                                        }}
-                                        className="hover:text-red-500 ml-0.5"
-                                    >
-                                        <X className="h-3 w-3" />
-                                    </button>
-                                </span>
-                            ))}
+                    <div className="space-y-1.5">
+                        <div className="relative">
+                            <Hash className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+                            <input
+                                type="text"
+                                placeholder="React, Tailwind, Spring Boot..."
+                                value={formData.tags}
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setFormData({ ...formData, tags: val });
+                                    const parsed = val.includes(",")
+                                        ? val.split(",").map(t => t.trim().replace(/^#+/, "")).filter(Boolean)
+                                        : val.includes("#")
+                                            ? val.split(/[\s,#]+/).map(t => t.trim()).filter(Boolean)
+                                            : val.split(",").map(t => t.trim().replace(/^#+/, "")).filter(Boolean);
+                                    setTags(parsed);
+                                }}
+                            />
                         </div>
-                    )}
+
+                        {/* 🌟 Auto-Detected Chips UI */}
+                        {tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {tags.map((tag, idx) => {
+                                    const cleanTag = String(tag).replace(/^#+/, "");
+                                    return (
+                                        <span
+                                            key={`${cleanTag}-${idx}`}
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-lg bg-blue-50 text-blue-600 border border-blue-200"
+                                        >
+                                            #{cleanTag}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const updated = tags.filter((_, i) => i !== idx);
+                                                    setTags(updated);
+                                                    setFormData({ ...formData, tags: updated.join(", ") });
+                                                }}
+                                                className="hover:text-red-500 ml-0.5 cursor-pointer"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        <p className="flex items-start gap-1.5 text-[11px] text-slate-500 font-medium leading-relaxed pt-0.5">
+                            <Info className="h-3.5 w-3.5 text-blue-500 shrink-0 mt-0.5" />
+                            <span>
+                                <span className="text-slate-700 font-bold">Note:</span> If your web app uses more tech stack than detected, please add them using <span className="font-semibold text-blue-600">#tags</span> or separated by commas (<span className="font-semibold text-slate-700">,</span>).
+                            </span>
+                        </p>
                     </div>
-                    {/* Input field ke theek baad yeh chips block lagao */}
                    
 
                     <div>
@@ -507,19 +569,39 @@ const CreatePost = ({ isOpen, onClose }) => {
                             {formData.images.map((img, i) => (
                                 <div
                                     key={`${img.name || 'upload'}-${img.size || i}-${i}`}
-                                    className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-200 shadow-sm group"
+                                    className="relative w-24 h-16 rounded-xl overflow-hidden border border-slate-200 shadow-sm group bg-slate-900"
                                 >
                                     <img
                                         src={imagePreviews[i] || ""}
                                         className="w-full h-full object-cover"
                                         alt="preview"
                                     />
+                                    {/* Hover overlay with Crop & Remove buttons */}
+                                    <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5 z-10">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartCropExisting(i)}
+                                            title="Crop / Adjust image"
+                                            className="p-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-md transition cursor-pointer"
+                                        >
+                                            <Crop className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeImage(i)}
+                                            title="Remove image"
+                                            className="p-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white shadow-md transition cursor-pointer"
+                                        >
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                    {/* Mobile remove button */}
                                     <button
                                         type="button"
                                         onClick={() => removeImage(i)}
-                                        className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full shadow-md hover:bg-red-600 transition cursor-pointer"
+                                        className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full shadow-md sm:hidden z-20"
                                     >
-                                        <X className="h-3 w-3" />
+                                        <X className="h-2.5 w-2.5" />
                                     </button>
                                 </div>
                             ))}
@@ -567,6 +649,20 @@ const CreatePost = ({ isOpen, onClose }) => {
                     </button>
                 </div>
             </div>
+
+            <ImageCropModal
+                isOpen={isCropModalOpen}
+                imageSrc={imageToCrop}
+                onClose={() => {
+                    setIsCropModalOpen(false);
+                    setCroppingIndex(null);
+                }}
+                onCropComplete={handleCropComplete}
+                aspectRatio="16:9"
+                shape="rect"
+                allowAspectChange={true}
+                title="Crop Project Screenshot"
+            />
 
             <PostPreview
                 isOpen={showPreview}

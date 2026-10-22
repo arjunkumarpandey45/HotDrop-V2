@@ -9,7 +9,9 @@ import {
   AlertCircle,
   X,
   Sparkles,
+  Crop,
 } from "lucide-react";
+import ImageCropModal from "./ImageCropModal";
 import { useState, useEffect } from "react";
 import dp from "../../assets/dp.jpg";
 import { showErrorToast } from "../../toast/Toast";
@@ -82,6 +84,8 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
   const [errors, setErrors] = useState({});
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [imageToCrop, setImageToCrop] = useState(null);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedFile) {
@@ -135,7 +139,12 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
       return;
     }
 
-    setSelectedFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImageToCrop(reader.result);
+      setIsCropModalOpen(true);
+    };
+    reader.readAsDataURL(file);
   };
 
   const validateForm = () => {
@@ -276,15 +285,35 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 <Camera size={14} />
               </span>
             </div>
-            <label className="text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer hover:underline">
-              Tap or click picture to update
-              <input
-                type="file"
-                hidden
-                accept="image/*"
-                onChange={handleImageChange}
-              />
-            </label>
+            <div className="flex items-center gap-2.5">
+              <label className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer hover:underline">
+                Upload New Picture
+                <input
+                  type="file"
+                  hidden
+                  accept="image/*"
+                  onChange={handleImageChange}
+                />
+              </label>
+              {selectedFile && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (previewUrl) {
+                        setImageToCrop(previewUrl);
+                        setIsCropModalOpen(true);
+                      }
+                    }}
+                    className="text-xs font-semibold text-slate-600 hover:text-blue-600 hover:underline cursor-pointer flex items-center gap-1"
+                  >
+                    <Crop size={12} />
+                    Crop / Adjust
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="space-y-5">
@@ -414,6 +443,14 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
           </button>
         </div>
       </div>
+      <ImageCropModal
+        isOpen={isCropModalOpen}
+        imageSrc={imageToCrop}
+        onClose={() => setIsCropModalOpen(false)}
+        onCropComplete={(croppedFile) => {
+          setSelectedFile(croppedFile);
+        }}
+      />
     </div>
   );
 }

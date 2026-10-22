@@ -17,6 +17,8 @@ import TechFilterModal from "../../components/modals/TechFilterModal";
 import { toast } from "react-toastify";
 import { showErrorToast } from "../../toast/Toast";
 import CommentModal from "../../components/modals/CommentModal";
+import LikeModal from "../../components/modals/LikeModal";
+import ShareModal from "../../components/modals/ShareModal";
 import ImageModal from "../../components/modals/ImageModal"; 
 import PreviewModal from "../../components/modals/PreviewModal";
 import SearchModal from "../../components/modals/SearchModal";
@@ -40,6 +42,8 @@ function SearchPage() {
   const [loading, setLoading] = useState(() => !cachedSearch && Boolean(query.trim()));
   const [commentText, setCommentText] = useState("");
   const [commentPost, setCommentPost] = useState(null);
+  const [likePost, setLikePost] = useState(null);
+  const [sharePost, setSharePost] = useState(null);
   const [imagePost, setImagePost] = useState(null);
   const [modalIndex, setModalIndex] = useState(0);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -132,6 +136,7 @@ function SearchPage() {
       }
 
       if (Array.isArray(fetchedPosts)) {
+        let updatedPosts = fetchedPosts;
         setPosts((prev) => {
           if (pageNum === 0) return fetchedPosts;
 
@@ -143,14 +148,21 @@ function SearchPage() {
             }
           });
 
-          return Array.from(postMap.values());
+          updatedPosts = Array.from(postMap.values());
+          return updatedPosts;
         });
 
         const nextHasMore = !isLast;
         setHasMore(nextHasMore);
         hasMoreRef.current = nextHasMore;
         pageRef.current = pageNum;
-        if (q.trim()) { searchResultsCache.set(q.trim().toLowerCase(), { posts: uniqueNewPosts || chunkShuffled, page: pageNum, hasMore: nextHasMore }); }
+        if (q.trim()) {
+          searchResultsCache.set(q.trim().toLowerCase(), {
+            posts: pageNum === 0 ? fetchedPosts : updatedPosts,
+            page: pageNum,
+            hasMore: nextHasMore,
+          });
+        }
       } else {
         if (pageNum === 0) setPosts([]);
         setHasMore(false);
@@ -184,6 +196,8 @@ function SearchPage() {
   useEffect(() => {
     const cached = query.trim() ? searchResultsCache.get(query.trim().toLowerCase()) : null;
     if (cached) {
+      setPosts(cached.posts || []);
+      setLoading(false);
       pageRef.current = cached.page;
       hasMoreRef.current = cached.hasMore;
       setHasMore(cached.hasMore);
@@ -310,6 +324,9 @@ function SearchPage() {
     if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
       setImagePost((prev) => (prev ? applyOptimistic(prev) : null));
     }
+    if (likePost && String(likePost.id || likePost._id) === String(postId)) {
+      setLikePost((prev) => (prev ? applyOptimistic(prev) : null));
+    }
 
     try {
       const res = await API.post(`/posts/like-post/${postId}`);
@@ -334,6 +351,9 @@ function SearchPage() {
         if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
           setImagePost((prev) => (prev ? applyFinal(prev) : null));
         }
+        if (likePost && String(likePost.id || likePost._id) === String(postId)) {
+          setLikePost((prev) => (prev ? applyFinal(prev) : null));
+        }
         
       }
     } catch (err) { 
@@ -354,6 +374,9 @@ function SearchPage() {
       setPosts((prev) => prev.map(rollback));
       if (imagePost && String(imagePost.id || imagePost._id) === String(postId)) {
         setImagePost((prev) => (prev ? rollback(prev) : null));
+      }
+      if (likePost && String(likePost.id || likePost._id) === String(postId)) {
+        setLikePost((prev) => (prev ? rollback(prev) : null));
       }
 
       if (err.response?.status === 401) {
@@ -536,6 +559,8 @@ function SearchPage() {
                 onLike={handleLike}
                 onImageClick={handleImageClick}
                 onComment={setCommentPost}
+                onShare={setSharePost}
+                onViewLikes={setLikePost}
                 onPreview={setPreviewUrl}
                 onRequireAuth={() => setShowAuthModal(true)}
                 showHeaderShare={true}
@@ -583,7 +608,9 @@ function SearchPage() {
           setModalIndex={setModalIndex} 
           handleLike={handleLike} 
           onClose={() => setImagePost(null)} 
+          setLikePost={setLikePost}
           setCommentPost={setCommentPost} 
+          setSharePost={setSharePost}
         />
       )}
 
@@ -617,6 +644,9 @@ function SearchPage() {
         onClose={() => setShowFilterModal(false)}
         onSelectTag={handleFilterTopic}
       />
+
+      {sharePost && <ShareModal post={sharePost} onClose={() => setSharePost(null)} />}
+      {likePost && <LikeModal post={likePost} onClose={() => setLikePost(null)} />}
 
       {/* LIVE SEARCH & SUGGESTIONS MODAL */}
       <SearchModal 

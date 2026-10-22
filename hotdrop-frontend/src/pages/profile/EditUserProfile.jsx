@@ -695,14 +695,10 @@ function EditUserProfile() {
                 <div className="absolute -inset-1 bg-gradient-to-tr from-orange-500 via-indigo-500 to-blue-600 rounded-full blur-md opacity-40 group-hover:opacity-80 transition duration-500 animate-pulse" />
                 <div
                   onClick={() => {
-                    if (isOwnProfile) {
-                      setShowEditModal(true);
-                    } else {
-                      setShowFullImage(true);
-                    }
+                    setShowFullImage(true);
                   }}
                   className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 bg-white ring-4 ring-white shadow-xl overflow-hidden group-hover:scale-105 transition duration-300 cursor-pointer"
-                  title={isOwnProfile ? "Click to change profile picture" : "Click to view avatar full size"}
+                  title="Click to view avatar in 1:1 ratio"
                 >
                   <img
                     src={profileAvatar}
@@ -936,15 +932,17 @@ function EditUserProfile() {
           >
             <X size={24} />
           </button>
-          <img
-            src={profileAvatar}
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = dp;
-            }}
-            className="relative max-w-full max-h-[85vh] rounded-3xl shadow-2xl object-contain ring-4 ring-white/20 animate-in zoom-in-95 duration-200 z-10"
-            alt="Profile Preview"
-          />
+          <div className="relative z-10 w-full max-w-[340px] sm:max-w-[420px] aspect-square rounded-3xl overflow-hidden shadow-2xl ring-4 ring-white/20 bg-slate-900 flex items-center justify-center animate-in zoom-in-95 duration-200">
+            <img
+              src={profileAvatar}
+              onError={(e) => {
+                e.target.onerror = null;
+                e.target.src = dp;
+              }}
+              className="w-full h-full object-cover"
+              alt="Profile Preview"
+            />
+          </div>
         </div>
       )}
 
