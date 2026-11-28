@@ -131,4 +131,24 @@ public class NotificationController {
                 null
         );
     }
+
+    @PutMapping("/dismiss-all")
+    public ResponseEntity<ApiResponse<Void>> dismissAllNotifications(
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        if (userDetails == null) {
+            log.warn("Cannot dismiss notifications: user is not logged in.");
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "Authentication required", null);
+        }
+
+        log.info("Dismissing all notifications for user: {}", MaskUtils.maskIdentifier(userDetails.getUsername()));
+        notificationService.dismissAllNotifications(userDetails.getUsername());
+        log.info("Dismissed all notifications for user: {}", MaskUtils.maskIdentifier(userDetails.getUsername()));
+
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "All notifications dismissed successfully",
+                null
+        );
+    }
 }

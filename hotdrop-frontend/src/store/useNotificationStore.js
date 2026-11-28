@@ -115,6 +115,21 @@ export const useNotificationStore = create((set, get) => ({
     }
   },
 
+  dismissAllNotifications: async () => {
+    // Optimistically clear all notifications from UI
+    set({
+      notifications: [],
+      unreadCount: 0,
+    });
+
+    try {
+      await API.put("/notifications/dismiss-all");
+    } catch (error) {
+      console.warn("Failed to dismiss all notifications on server:", error?.message);
+      get().fetchNotifications(0, 20);
+    }
+  },
+
   addNotification: (notification) => {
     if (!notification) return;
 

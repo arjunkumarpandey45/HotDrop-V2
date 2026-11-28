@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { Bell, X, BellOff, Loader2 } from "lucide-react";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import NotificationItem from "./NotificationItem";
@@ -10,6 +10,7 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
     unreadCount,
     isLoading,
     markAllAsRead,
+    dismissAllNotifications,
     fetchNotifications,
   } = useNotificationStore();
 
@@ -19,17 +20,18 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
     }
   }, [isOpen, fetchNotifications]);
 
-  const handleCloseDropdown = () => {
-    if (unreadCount > 0) {
+  const handleCloseDropdown = useCallback(() => {
+    if (useNotificationStore.getState().unreadCount > 0) {
       markAllAsRead();
     }
     if (onClose) onClose();
-  };
+  }, [markAllAsRead, onClose]);
 
   useEffect(() => {
+    if (!isOpen) return;
+
     const handleClickOutside = (event) => {
       if (
-        isOpen &&
         dropdownRef.current &&
         !dropdownRef.current.contains(event.target)
       ) {
@@ -39,7 +41,7 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen, unreadCount]);
+  }, [isOpen, handleCloseDropdown]);
 
   if (!isOpen) return null;
 
@@ -106,14 +108,25 @@ const NotificationDropdown = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCloseDropdown}
-          className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
-          aria-label="Close notifications"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={dismissAllNotifications}
+              className="text-[11px] font-semibold text-slate-400 hover:text-red-500 hover:bg-red-50 px-2 py-1 rounded-lg transition cursor-pointer"
+            >
+              Clear all
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCloseDropdown}
+            className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
+            aria-label="Close notifications"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="mt-2 max-h-[380px] overflow-y-auto space-y-1.5 pr-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">

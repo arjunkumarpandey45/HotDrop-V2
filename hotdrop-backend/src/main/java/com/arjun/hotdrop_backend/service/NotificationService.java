@@ -12,4 +12,5 @@ public interface NotificationService {
     void markAsRead(UUID notificationId, String hotdropId);
     void markAllAsRead(String hotdropId);
     void dismissNotification(UUID notificationId, String hotdropId);
+    void dismissAllNotifications(String hotdropId);
 }

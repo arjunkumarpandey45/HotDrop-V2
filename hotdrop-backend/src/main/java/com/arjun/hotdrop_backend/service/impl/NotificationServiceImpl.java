@@ -179,6 +179,29 @@ public class NotificationServiceImpl implements NotificationService {
         notificationRepo.save(notification);
         log.info("Dismissed notification {} for user: {}", notificationId, MaskUtils.maskIdentifier(hotdropId));
     }
+
+    @Override
+    @Transactional
+    public void dismissAllNotifications(String hotdropId) {
+        log.info("Dismissing all notifications for user: {}", MaskUtils.maskIdentifier(hotdropId));
+
+        User user = userRepo.findByHotdropId(hotdropId)
+                .or(() -> userRepo.findByEmail(hotdropId))
+                .orElseThrow(() -> {
+                    log.warn("Cannot dismiss all: user not found for {}", MaskUtils.maskIdentifier(hotdropId));
+                    return new com.arjun.hotdrop_backend.error.ResourceNotFoundException("User not found: " + hotdropId);
+                });
+
+        org.springframework.data.domain.Page<Notification> page = notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(user, org.springframework.data.domain.Pageable.unpaged());
+        java.util.List<Notification> activeNotifications = page.getContent();
+
+        activeNotifications.forEach(n -> {
+            n.setDismissed(true);
+            n.setRead(true);
+        });
+        notificationRepo.saveAll(activeNotifications);
+        log.info("Dismissed all {} notifications for user: {}", activeNotifications.size(), MaskUtils.maskIdentifier(hotdropId));
+    }
 }
 
 

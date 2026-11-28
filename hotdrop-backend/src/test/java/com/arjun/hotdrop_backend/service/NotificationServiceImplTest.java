@@ -368,5 +368,40 @@ class NotificationServiceImplTest {
 
             verify(notificationRepo, never()).save(any(Notification.class));
         }
+
+        @Test
+        @DisplayName("Should dismiss all active notifications for user")
+        void dismissAllNotifications_Success() {
+            when(userRepo.findByHotdropId("recipient_dev")).thenReturn(Optional.of(recipientUser));
+
+            Notification n1 = Notification.builder().id(UUID.randomUUID()).recipient(recipientUser).dismissed(false).isRead(false).build();
+            Notification n2 = Notification.builder().id(UUID.randomUUID()).recipient(recipientUser).dismissed(false).isRead(true).build();
+            Page<Notification> notificationPage = new PageImpl<>(List.of(n1, n2));
+
+            when(notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(eq(recipientUser), any(Pageable.class)))
+                    .thenReturn(notificationPage);
+
+            notificationService.dismissAllNotifications("recipient_dev");
+
+            assertThat(n1.isDismissed()).isTrue();
+            assertThat(n1.isRead()).isTrue();
+            assertThat(n2.isDismissed()).isTrue();
+            assertThat(n2.isRead()).isTrue();
+
+            verify(notificationRepo).saveAll(List.of(n1, n2));
+        }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException when user does not exist on dismiss all")
+        void dismissAllNotifications_UserNotFound_ThrowsException() {
+            when(userRepo.findByHotdropId("unknown_dev")).thenReturn(Optional.empty());
+            when(userRepo.findByEmail("unknown_dev")).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> notificationService.dismissAllNotifications("unknown_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("User not found: unknown_dev");
+
+            verify(notificationRepo, never()).saveAll(anyList());
+        }
     }
 }
