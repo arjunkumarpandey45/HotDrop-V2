@@ -683,20 +683,35 @@ class PostServiceImplTest {
         }
 
         @Test
-        @DisplayName("deleteComment should throw AccessDeniedException due to UUID vs String comparison bug in production code")
-        void deleteComment_AuthorizedUser_ThrowsAccessDeniedDueToProductionBug() {
+        @DisplayName("deleteComment should soft delete comment (set deleted=true) and decrement commentCount when user is authorized")
+        void deleteComment_AuthorizedUser_Success() {
             UUID commentId = UUID.randomUUID();
-            Comment comment = Comment.builder().id(commentId).user(regularUser).post(samplePost).build();
+            Comment comment = Comment.builder().id(commentId).user(regularUser).post(samplePost).deleted(false).build();
             when(commentRepo.findById(commentId)).thenReturn(Optional.of(comment));
             when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
 
-            // In production code: comment.getUser().getId().equals(currentUser.getId().toString())
-            // UUID.equals(String) always evaluates to false, causing AccessDeniedException
-            assertThatThrownBy(() -> postService.deleteComment(commentId, "regular_dev"))
+            postService.deleteComment(commentId, "regular_dev");
+
+            assertThat(comment.isDeleted()).isTrue();
+            assertThat(samplePost.getCommentCount()).isEqualTo(1);
+            verify(commentRepo).save(comment);
+            verify(postRepo).save(samplePost);
+        }
+
+        @Test
+        @DisplayName("deleteComment should throw AccessDeniedException when user is not comment owner or post owner")
+        void deleteComment_UnauthorizedUser_ThrowsException() {
+            UUID commentId = UUID.randomUUID();
+            User intruder = User.builder().id(UUID.randomUUID()).hotdropId("intruder_dev").email("intruder@hotdrop.io").build();
+            Comment comment = Comment.builder().id(commentId).user(regularUser).post(samplePost).deleted(false).build();
+            when(commentRepo.findById(commentId)).thenReturn(Optional.of(comment));
+            when(userRepo.findByHotdropId("intruder_dev")).thenReturn(Optional.of(intruder));
+
+            assertThatThrownBy(() -> postService.deleteComment(commentId, "intruder_dev"))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessageContaining("You are not authorized to delete this comment");
 
-            verify(commentRepo, never()).delete(any(Comment.class));
+            verify(commentRepo, never()).save(any(Comment.class));
         }
 
         @Test
@@ -705,7 +720,7 @@ class PostServiceImplTest {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             Comment comment = Comment.builder().id(UUID.randomUUID()).user(regularUser).post(samplePost).build();
             Page<Comment> commentPage = new PageImpl<>(List.of(comment));
-            when(commentRepo.findByPostId(eq(samplePostId), any(Pageable.class))).thenReturn(commentPage);
+            when(commentRepo.findByPostIdAndDeletedFalse(eq(samplePostId), any(Pageable.class))).thenReturn(commentPage);
 
             CommentResponseDto mockDto = new CommentResponseDto();
             when(commentMapper.toResponseDto(eq(comment), any())).thenReturn(mockDto);

@@ -169,7 +169,7 @@ class NotificationServiceImplTest {
                     .message("liked your post")
                     .build();
             Page<Notification> notificationPage = new PageImpl<>(List.of(notification));
-            when(notificationRepo.findByRecipientOrderByCreatedAtDesc(recipientUser, pageable))
+            when(notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(recipientUser, pageable))
                     .thenReturn(notificationPage);
 
             Post post = Post.builder().id(samplePostId).shareUrl("post-slug").build();
@@ -205,7 +205,7 @@ class NotificationServiceImplTest {
         @DisplayName("Should return count of unread notifications for valid user")
         void getUnreadCount_Success() {
             when(userRepo.findByHotdropId("recipient_dev")).thenReturn(Optional.of(recipientUser));
-            when(notificationRepo.countByRecipientAndIsReadFalse(recipientUser)).thenReturn(5L);
+            when(notificationRepo.countByRecipientAndIsReadFalseAndDismissedFalse(recipientUser)).thenReturn(5L);
 
             long count = notificationService.getUnreadCount("recipient_dev");
 
@@ -290,7 +290,7 @@ class NotificationServiceImplTest {
             Notification n2 = Notification.builder().id(UUID.randomUUID()).recipient(recipientUser).isRead(true).build();
             Page<Notification> notificationPage = new PageImpl<>(List.of(n1, n2));
 
-            when(notificationRepo.findByRecipientOrderByCreatedAtDesc(eq(recipientUser), any(Pageable.class)))
+            when(notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(eq(recipientUser), any(Pageable.class)))
                     .thenReturn(notificationPage);
 
             notificationService.markAllAsRead("recipient_dev");
@@ -312,6 +312,61 @@ class NotificationServiceImplTest {
                     .hasMessageContaining("User not found: unknown_dev");
 
             verify(notificationRepo, never()).saveAll(anyList());
+        }
+    }
+
+    @Nested
+    @DisplayName("dismissNotification Tests")
+    class DismissNotificationTests {
+
+        @Test
+        @DisplayName("Should dismiss notification and mark as read when requested by recipient")
+        void dismissNotification_Success() {
+            UUID notificationId = UUID.randomUUID();
+            Notification notification = Notification.builder()
+                    .id(notificationId)
+                    .recipient(recipientUser)
+                    .dismissed(false)
+                    .isRead(false)
+                    .build();
+            when(notificationRepo.findById(notificationId)).thenReturn(Optional.of(notification));
+
+            notificationService.dismissNotification(notificationId, "recipient_dev");
+
+            assertThat(notification.isDismissed()).isTrue();
+            assertThat(notification.isRead()).isTrue();
+            verify(notificationRepo).save(notification);
+        }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException when notification to dismiss does not exist")
+        void dismissNotification_NotFound_ThrowsException() {
+            UUID notificationId = UUID.randomUUID();
+            when(notificationRepo.findById(notificationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> notificationService.dismissNotification(notificationId, "recipient_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Notification not found");
+
+            verify(notificationRepo, never()).save(any(Notification.class));
+        }
+
+        @Test
+        @DisplayName("Should throw AccessDeniedException when another user attempts to dismiss notification")
+        void dismissNotification_UnauthorizedUser_ThrowsException() {
+            UUID notificationId = UUID.randomUUID();
+            Notification notification = Notification.builder()
+                    .id(notificationId)
+                    .recipient(recipientUser)
+                    .dismissed(false)
+                    .build();
+            when(notificationRepo.findById(notificationId)).thenReturn(Optional.of(notification));
+
+            assertThatThrownBy(() -> notificationService.dismissNotification(notificationId, "intruder_dev"))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("Unauthorized to dismiss this notification");
+
+            verify(notificationRepo, never()).save(any(Notification.class));
         }
     }
 }

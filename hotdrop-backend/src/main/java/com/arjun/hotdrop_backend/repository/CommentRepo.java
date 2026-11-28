@@ -16,5 +16,7 @@ public interface CommentRepo extends JpaRepository<Comment, UUID> {
 
     boolean existsById(@NonNull UUID id);
 
-    Page<Comment> findByPostId(UUID postId, Pageable pageable);
+    Page<Comment> findByPostIdAndDeletedFalse(UUID postId, Pageable pageable);
+
+    long countByPostIdAndDeletedFalse(UUID postId);
 }

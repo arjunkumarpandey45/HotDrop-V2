@@ -510,14 +510,15 @@ public class PostServiceImpl implements PostService {
                     return new AccessDeniedException("User not found");
                 });
         Post post = comment.getPost();
-        boolean isCommentOwner = comment.getUser().getId().equals(currentUser.getId().toString());
-        boolean isPostOwner = post.getUser().getId().equals(currentUser.getId().toString());
+        boolean isCommentOwner = comment.getUser().getId().equals(currentUser.getId());
+        boolean isPostOwner = post.getUser().getId().equals(currentUser.getId());
 
         if (!isCommentOwner && !isPostOwner) {
             log.warn("User {} is not allowed to delete this comment", MaskUtils.maskIdentifier(hotdropId));
             throw new AccessDeniedException("You are not authorized to delete this comment");
         }
-        commentRepo.delete(comment);
+        comment.setDeleted(true);
+        commentRepo.save(comment);
 
         post.setCommentCount(Math.max(0, post.getCommentCount() - 1));
         postRepo.save(post);
@@ -603,7 +604,7 @@ public class PostServiceImpl implements PostService {
                 });
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Comment> commentPage = commentRepo.findByPostId(postId, pageable);
+        Page<Comment> commentPage = commentRepo.findByPostIdAndDeletedFalse(postId, pageable);
         log.info("Found {} comments for post: {}", commentPage.getNumberOfElements(), postId);
 
         List<CommentResponseDto> commentDtos = commentPage.getContent().stream()
