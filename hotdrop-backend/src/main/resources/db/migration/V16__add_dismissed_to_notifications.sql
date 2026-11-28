@@ -1,0 +1,2 @@
+ALTER TABLE notifications
+    ADD COLUMN dismissed BOOLEAN NOT NULL DEFAULT FALSE;

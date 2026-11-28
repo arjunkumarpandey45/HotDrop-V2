@@ -81,7 +81,7 @@ public class NotificationServiceImpl implements NotificationService {
                     return new RuntimeException("User not found: " + hotdropId);
                 });
 
-        org.springframework.data.domain.Page<NotificationResponseDto> result = notificationRepo.findByRecipientOrderByCreatedAtDesc(user, pageable)
+        org.springframework.data.domain.Page<NotificationResponseDto> result = notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(user, pageable)
                 .map(n -> {
                     String postShareUrl = null;
                     if (n.getReferenceId() != null && (n.getType() == NotificationType.LIKE || n.getType() == NotificationType.COMMENT
@@ -108,7 +108,7 @@ public class NotificationServiceImpl implements NotificationService {
                     return new RuntimeException("User not found: " + hotdropId);
                 });
 
-        long count = notificationRepo.countByRecipientAndIsReadFalse(user);
+        long count = notificationRepo.countByRecipientAndIsReadFalseAndDismissedFalse(user);
         log.info("User {} has {} unread notifications.", MaskUtils.maskIdentifier(hotdropId), count);
         return count;
     }
@@ -147,7 +147,7 @@ public class NotificationServiceImpl implements NotificationService {
                     return new com.arjun.hotdrop_backend.error.ResourceNotFoundException("User not found: " + hotdropId);
                 });
 
-        org.springframework.data.domain.Page<Notification> page = notificationRepo.findByRecipientOrderByCreatedAtDesc(user, org.springframework.data.domain.Pageable.unpaged());
+        org.springframework.data.domain.Page<Notification> page = notificationRepo.findByRecipientAndDismissedFalseOrderByCreatedAtDesc(user, org.springframework.data.domain.Pageable.unpaged());
         java.util.List<Notification> unread = page.getContent().stream()
                 .filter(n -> !n.isRead())
                 .toList();
@@ -155,6 +155,29 @@ public class NotificationServiceImpl implements NotificationService {
         unread.forEach(n -> n.setRead(true));
         notificationRepo.saveAll(unread);
         log.info("Marked {} notifications as read for user: {}", unread.size(), MaskUtils.maskIdentifier(hotdropId));
+    }
+
+    @Override
+    @Transactional
+    public void dismissNotification(UUID notificationId, String hotdropId) {
+        log.info("Dismissing notification {} for user: {}", notificationId, MaskUtils.maskIdentifier(hotdropId));
+
+        Notification notification = notificationRepo.findById(notificationId)
+                .orElseThrow(() -> {
+                    log.warn("Cannot dismiss: notification {} was not found.", notificationId);
+                    return new com.arjun.hotdrop_backend.error.ResourceNotFoundException("Notification not found");
+                });
+
+        if (!notification.getRecipient().getHotdropId().equalsIgnoreCase(hotdropId) &&
+            !notification.getRecipient().getEmail().equalsIgnoreCase(hotdropId)) {
+            log.warn("User {} cannot dismiss notification {} of another user.", MaskUtils.maskIdentifier(hotdropId), notificationId);
+            throw new org.springframework.security.access.AccessDeniedException("Unauthorized to dismiss this notification");
+        }
+
+        notification.setDismissed(true);
+        notification.setRead(true);
+        notificationRepo.save(notification);
+        log.info("Dismissed notification {} for user: {}", notificationId, MaskUtils.maskIdentifier(hotdropId));
     }
 }
 

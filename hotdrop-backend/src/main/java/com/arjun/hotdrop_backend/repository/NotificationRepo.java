@@ -9,6 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 
 public interface NotificationRepo extends JpaRepository<Notification, UUID> {
-    Page<Notification> findByRecipientOrderByCreatedAtDesc(User recipient, Pageable pageable);
-    long countByRecipientAndIsReadFalse(User recipient);
+    Page<Notification> findByRecipientAndDismissedFalseOrderByCreatedAtDesc(User recipient, Pageable pageable);
+    long countByRecipientAndIsReadFalseAndDismissedFalse(User recipient);
 }

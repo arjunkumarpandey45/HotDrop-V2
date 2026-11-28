@@ -93,6 +93,28 @@ export const useNotificationStore = create((set, get) => ({
     }
   },
 
+  dismissNotification: async (notificationId) => {
+    if (!notificationId) return;
+
+    // Optimistically remove from UI
+    set((state) => {
+      const target = state.notifications.find((n) => n.id === notificationId);
+      const wasUnread = target && !target.isRead;
+      return {
+        notifications: state.notifications.filter((n) => n.id !== notificationId),
+        unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
+      };
+    });
+
+    try {
+      await API.put(`/notifications/${notificationId}/dismiss`);
+    } catch (error) {
+      console.warn("Failed to dismiss notification on server:", error?.message);
+      // Re-fetch to sync state if server call failed
+      get().fetchNotifications(0, 20);
+    }
+  },
+
   addNotification: (notification) => {
     if (!notification) return;
 

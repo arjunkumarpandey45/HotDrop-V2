@@ -110,4 +110,25 @@ public class NotificationController {
                 null
         );
     }
+
+    @PutMapping("/{id}/dismiss")
+    public ResponseEntity<ApiResponse<Void>> dismissNotification(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        if (userDetails == null) {
+            log.warn("Cannot dismiss notification {}: user is not logged in.", id);
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "Authentication required", null);
+        }
+
+        log.info("Dismissing notification {} for user: {}", id, MaskUtils.maskIdentifier(userDetails.getUsername()));
+        notificationService.dismissNotification(id, userDetails.getUsername());
+        log.info("Dismissed notification {} for user: {}", id, MaskUtils.maskIdentifier(userDetails.getUsername()));
+
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "Notification dismissed successfully",
+                null
+        );
+    }
 }

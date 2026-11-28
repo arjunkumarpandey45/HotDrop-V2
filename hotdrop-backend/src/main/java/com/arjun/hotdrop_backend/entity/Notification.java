@@ -40,6 +40,9 @@ public class Notification {
     @Builder.Default
     private boolean isRead = false;
 
+    @Builder.Default
+    private boolean dismissed = false;
+
     @CreationTimestamp
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

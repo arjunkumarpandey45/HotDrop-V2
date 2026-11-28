@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Heart, MessageCircle, UserPlus, Sparkles, ChevronRight, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Heart, MessageCircle, UserPlus, Sparkles, ChevronRight, AlertCircle, CheckCircle2, X } from "lucide-react";
 import dp from "../../assets/dp.jpg";
 import { useNotificationStore } from "../../store/useNotificationStore";
 
@@ -8,6 +8,7 @@ import { formatNotificationTime } from "../../utils/dateUtils";
 const NotificationItem = ({ notification, onClose }) => {
   const navigate = useNavigate();
   const markAsRead = useNotificationStore((state) => state.markAsRead);
+  const dismissNotification = useNotificationStore((state) => state.dismissNotification);
 
   const {
     id,
@@ -188,11 +189,21 @@ const NotificationItem = ({ notification, onClose }) => {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {!isRead ? (
+        {!isRead && (
           <span className="h-2 w-2 rounded-full bg-blue-600" />
-        ) : (
-          <ChevronRight size={14} className="text-slate-300 group-hover:text-slate-600 transition" />
         )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            dismissNotification(id);
+          }}
+          className="rounded-lg p-1 text-slate-300 hover:bg-red-50 hover:text-red-500 transition  cursor-pointer"
+          aria-label="Dismiss notification"
+          title="Dismiss"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
       </div>
     </button>
   );
