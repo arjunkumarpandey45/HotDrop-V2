@@ -89,7 +89,7 @@ public class SecurityConfig {
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(
                                 (request, response, authException) -> {
-                                    log.warn("User must log in to visit [{}]: {}", request.getRequestURI(), authException.getMessage());
+                                    log.warn("Please log in to access [{}]: {}", request.getRequestURI(), authException.getMessage());
                                     response.setStatus(
                                             HttpStatus.UNAUTHORIZED.value()
                                     );
@@ -101,7 +101,7 @@ public class SecurityConfig {
                                             {
                                                 "status": 401,
                                                 "error": "Unauthorized",
-                                                "message": "Authentication is required to access this resource.",
+                                                "message": "Please log in to access this page.",
                                                 "path": "%s"
                                             }
                                             """.formatted(

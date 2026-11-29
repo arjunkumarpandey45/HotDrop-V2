@@ -51,7 +51,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         OAuth2User oAuth2User = super.loadUser(userRequest);
         String registrationId = userRequest.getClientRegistration().getRegistrationId();
 
-        log.info("Loading OAuth2 user for provider registration: {}", registrationId);
+        log.info("Loading social user for provider: {}", registrationId);
 
         Map<String, Object> attributes = new HashMap<>(oAuth2User.getAttributes());
 
@@ -67,7 +67,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("invalid_email"),
-                    "Email not found from OAuth2 provider."
+                    "Email not found from social provider."
             );
         }
 
@@ -90,7 +90,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     }
 
     private Map<String, Object> processGithubAttributes(OAuth2UserRequest userRequest, Map<String, Object> attributes) {
-        log.info("Fetching verified emails from GitHub user/emails API.");
+        log.info("Getting verified email from GitHub.");
         String verifiedEmail = null;
         try {
             HttpHeaders headers = new HttpHeaders();
@@ -121,16 +121,16 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                         );
             }
         } catch (Exception e) {
-            log.error("Failed to fetch emails from GitHub API", e);
+            log.error("Could not get email from GitHub", e);
         }
 
         if (verifiedEmail != null && !verifiedEmail.isBlank()) {
             attributes.put("email", verifiedEmail);
-            log.info("Retrieved verified email for GitHub user: {}", verifiedEmail);
+            log.info("Got verified email for GitHub user: {}", verifiedEmail);
         } else {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_github_email"),
-                    "No verified email found on your GitHub account. Please verify an email on GitHub and retry."
+                    "No verified email found on your GitHub account. Please verify your email on GitHub and try again."
             );
         }
 
@@ -149,7 +149,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         if (!isVerified) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_google_email"),
-                    "Your Google email is not verified. Please verify your email with Google."
+                    "Your Google email is not verified. Please verify your email on Google."
             );
         }
     }

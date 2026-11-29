@@ -70,11 +70,11 @@ private final RefreshTokenService refreshTokenService;
         String hotdropId = registerRequestDto.getHotdropId().trim().toLowerCase(Locale.ROOT);
 
         if (!hotdropId.matches("^[a-zA-Z0-9_]+$")) {
-            log.warn("Registration rejected: HotdropId {} contains invalid characters", hotdropId);
+            log.warn("Signup failed: Hotdrop ID {} has invalid characters", hotdropId);
             throw new IllegalArgumentException("Only letters, digits, and _ can be used in hotdropId");
         }
 
-        log.info("Processing registration for hotdropId: {} (email: {})", hotdropId, MaskUtils.maskEmail(email));
+        log.info("Starting signup for {}: {}", hotdropId, MaskUtils.maskEmail(email));
 
         Optional<User> existingUserOpt = userRepo.findByEmail(email);
 
@@ -84,14 +84,14 @@ private final RefreshTokenService refreshTokenService;
             User existingUser = existingUserOpt.get();
 
             if (existingUser.isEmailVerified()) {
-                log.warn("Registration rejected: Email {} is already verified", MaskUtils.maskEmail(email));
+                log.warn("Signup failed: Email {} is already verified", MaskUtils.maskEmail(email));
                 throw new IllegalArgumentException("Email already exists and is verified.");
             }
 
 
             Optional<User> hotdropIdOwner = userRepo.findByHotdropId(hotdropId);
             if (hotdropIdOwner.isPresent() && !hotdropIdOwner.get().getId().equals(existingUser.getId())) {
-                log.warn("Registration rejected: HotdropId {} already claimed by another account", hotdropId);
+                log.warn("Signup failed: Hotdrop ID {} is already taken", hotdropId);
                 throw new IllegalArgumentException("Hotdrop ID is already taken.");
             }
 
@@ -102,11 +102,11 @@ private final RefreshTokenService refreshTokenService;
             existingUser.setEmailVerified(false);
 
             userToSave = userRepo.save(existingUser);
-            log.info("Updated unverified account credentials for user: {}", hotdropId);
+            log.info("Updated account details for user: {}", hotdropId);
         } else {
 
             if (userRepo.existsByHotdropId(hotdropId)) {
-                log.warn("Registration rejected: HotdropId {} is already taken", hotdropId);
+                log.warn("Signup failed: Hotdrop ID {} is already taken", hotdropId);
                 throw new IllegalArgumentException("Hotdrop ID is already taken.");
             }
 
@@ -125,11 +125,11 @@ private final RefreshTokenService refreshTokenService;
                     .build();
 
             userToSave = userRepo.save(newUser);
-            log.info("Registered new user with ID: {}", userToSave.getId());
+            log.info("Created user with ID: {}", userToSave.getId());
         }
         String verificationToken = jwtService.generateEmailVerificationToken(userToSave.getEmail());
         String verificationLink = getNormalizedFrontendUrl() + "/auth/verify-email?token=" + verificationToken;
-        log.info("Generated email verification link for [{}]: {}", MaskUtils.maskEmail(userToSave.getEmail()), verificationLink);
+        log.info("Created verification link for [{}]: {}", MaskUtils.maskEmail(userToSave.getEmail()), verificationLink);
 
         emailService.sendVerificationEmail(
                 userToSave.getEmail(),
@@ -143,15 +143,15 @@ private final RefreshTokenService refreshTokenService;
     @Override
     public void reVerifyEmail(String rawEmail) {
         if (rawEmail == null || rawEmail.isBlank()) {
-            log.warn("Re-verification request received with empty email");
+            log.warn("Email verification request has empty email");
             return;
         }
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
-        log.info("Processing re-verification email request for: {}", MaskUtils.maskEmail(email));
+        log.info("Sending verification email to: {}", MaskUtils.maskEmail(email));
         Optional<User> existingUser = userRepo.findByEmail(email);
 
         if (existingUser.isEmpty()) {
-            log.warn("Re-verification requested for unregistered email: {}", MaskUtils.maskEmail(email));
+            log.warn("Verification requested for unregistered email: {}", MaskUtils.maskEmail(email));
             return;
         }
 
@@ -160,7 +160,7 @@ private final RefreshTokenService refreshTokenService;
 
 
             if (user.isEmailVerified()) {
-                log.info("Re-verification skipped: Email is already verified for user: {}", user.getHotdropId());
+                log.info("Email already verified for user: {}", user.getHotdropId());
                 return;
 
         }
@@ -170,7 +170,7 @@ private final RefreshTokenService refreshTokenService;
 
         String verificationLink =
                 getNormalizedFrontendUrl() + "/auth/verify-email?token=" + token;
-        log.info("Resent email verification link for [{}]: {}", MaskUtils.maskEmail(user.getEmail()), verificationLink);
+        log.info("Sent verification link to [{}]: {}", MaskUtils.maskEmail(user.getEmail()), verificationLink);
 
         emailService.sendVerificationEmail(
                 user.getEmail(),
@@ -184,35 +184,34 @@ private final RefreshTokenService refreshTokenService;
     @Override
     @Transactional
     public String verifyEmail(String token) {
-        log.info("Verifying email token.");
+        log.info("Checking email token.");
 
         // 1. Attempt to extract email from the token
         String email = null;
         try {
             email = jwtService.getEmailFromToken(token);
         } catch (Exception e) {
-            log.warn("Could not extract email from token: {}", e.getMessage());
+            log.warn("Could not read email from token: {}", e.getMessage());
         }
 
         // 2. If the user associated with this token is already verified, return idempotent success!
         if (email != null) {
             Optional<User> existingUser = userRepo.findByEmail(email);
             if (existingUser.isPresent() && existingUser.get().isEmailVerified()) {
-                log.info("Email verification check: User {} with email {} is already verified.",
-                        existingUser.get().getHotdropId(), MaskUtils.maskEmail(email));
+                log.info("User {} is already verified.", existingUser.get().getHotdropId());
                 return "Email is already verified.";
             }
         }
 
         // 3. If user is not yet verified, validate token validity (expiration and signature)
         if (!jwtService.validateEmailToken(token)) {
-            log.warn("Email verification failed: token is expired or invalid.");
+            log.warn("Email token expired or invalid.");
             throw new IllegalArgumentException("Invalid or expired verification token.");
         }
 
         // 4. Check if token was already used/blacklisted
         if (tokenBlacklistService.isTokenBlacklisted(token)) {
-            log.warn("Email verification rejected: token already used.");
+            log.warn("Email token already used.");
             throw new IllegalArgumentException("This verification link has already been used.");
         }
 
@@ -223,12 +222,12 @@ private final RefreshTokenService refreshTokenService;
         final String userEmail = email;
         User user = userRepo.findByEmail(userEmail)
                 .orElseThrow(() -> {
-                    log.warn("Email verification failed: no user found for email: {}", MaskUtils.maskEmail(userEmail));
+                    log.warn("No user found for email: {}", MaskUtils.maskEmail(userEmail));
                     return new IllegalArgumentException("User not found.");
                 });
 
         if (user.isEmailVerified()) {
-            log.info("Email verification skipped: User {} is already verified.", user.getHotdropId());
+            log.info("User {} is already verified.", user.getHotdropId());
             return "Email is already verified.";
         }
 
@@ -236,7 +235,7 @@ private final RefreshTokenService refreshTokenService;
         userRepo.save(user);
         long remainingMs = jwtService.getRemainingExpirationTime(token);
         tokenBlacklistService.blacklistToken(token, remainingMs);
-        log.info("Email verified successfully for user: {}", user.getHotdropId());
+        log.info("Email verified for user: {}", user.getHotdropId());
         return "Email verified successfully!";
     }
 
@@ -244,7 +243,7 @@ private final RefreshTokenService refreshTokenService;
 
     public AuthResultDto login(LoginRequestDto loginRequestDto) {
         String identifier = loginRequestDto.getHotdropIdOrEmail().trim().toLowerCase(Locale.ROOT);
-        log.info("User attempting login: {}", MaskUtils.maskIdentifier(identifier));
+        log.info("User logging in: {}", MaskUtils.maskIdentifier(identifier));
 
         User user = userRepo.findByHotdropId(identifier)
                 .or(() -> userRepo.findByEmail(identifier))
@@ -254,8 +253,8 @@ private final RefreshTokenService refreshTokenService;
                 });
 
         if (user.getPassword() == null || user.getPassword().isBlank()) {
-            log.warn("Password login attempted on passwordless/OAuth account: {}", user.getHotdropId());
-            throw new BadCredentialsException("This account uses social login (Google/GitHub). Please sign in with your social provider.");
+            log.warn("Password login attempted on social account: {}", user.getHotdropId());
+            throw new BadCredentialsException("This account uses social login. Please sign in with Google or GitHub.");
         }
 
         if (!user.isEmailVerified()) {
@@ -292,7 +291,7 @@ private final RefreshTokenService refreshTokenService;
     @Transactional
 
     public void sendForgotPasswordOtp(ForgotPasswordRequestDto request) {
-        log.info("Sending password reset code to: {}", MaskUtils.maskEmail(request.getEmail()));
+        log.info("Sending reset code to: {}", MaskUtils.maskEmail(request.getEmail()));
 
         User user = userRepo.findByEmail(request.getEmail())
                 .orElseThrow(() -> {
@@ -301,8 +300,8 @@ private final RefreshTokenService refreshTokenService;
                 });
 
         if (user.isBanned()) {
-            log.warn("Cannot reset password: user {} is banned.", user.getHotdropId());
-            throw new org.springframework.security.access.AccessDeniedException("Account is restricted.");
+            log.warn("Password reset blocked: user {} is banned.", user.getHotdropId());
+            throw new org.springframework.security.access.AccessDeniedException("Your account has been banned.");
         }
 
         java.security.SecureRandom random = new java.security.SecureRandom();
@@ -321,34 +320,34 @@ private final RefreshTokenService refreshTokenService;
                 .build());
 
         emailService.sendOTP(user.getEmail(), user.getFirstName(), otp);
-        log.info("Sent password reset code for user: {}", user.getHotdropId());
+        log.info("Sent reset code for user: {}", user.getHotdropId());
     }
 
     @Override
     @Transactional
     public void resetPasswordWithOtp(ResetPasswordDto request) {
-        log.info("Resetting password with code for: {}", MaskUtils.maskEmail(request.getEmail()));
+        log.info("Resetting password for: {}", MaskUtils.maskEmail(request.getEmail()));
 
         OtpVerification otpVerification = otpVerificationRepo.findByEmail(request.getEmail())
                 .orElseThrow(() -> {
-                    log.warn("Cannot reset password: reset code not found for: {}", MaskUtils.maskEmail(request.getEmail()));
+                    log.warn("Reset code not found for: {}", MaskUtils.maskEmail(request.getEmail()));
                     return new ResourceNotFoundException("OTP session not found or invalid request.");
                 });
 
         if (otpVerification.getExpiryDate().isBefore(LocalDateTime.now())) {
             otpVerificationRepo.delete(otpVerification);
-            log.warn("Cannot reset password: reset code expired for: {}", MaskUtils.maskEmail(request.getEmail()));
+            log.warn("Reset code expired for: {}", MaskUtils.maskEmail(request.getEmail()));
             throw new IllegalArgumentException("OTP has expired. Please request a new one.");
         }
 
         if (!passwordEncoder.matches(request.getOtp(), otpVerification.getOtpHash())) {
-            log.warn("Cannot reset password: wrong reset code for: {}", MaskUtils.maskEmail(request.getEmail()));
+            log.warn("Wrong reset code for: {}", MaskUtils.maskEmail(request.getEmail()));
             throw new IllegalArgumentException("Invalid OTP entered.");
         }
 
         User user = userRepo.findByEmail(request.getEmail())
                 .orElseThrow(() -> {
-                    log.warn("Cannot reset password: user not found for email: {}", MaskUtils.maskEmail(request.getEmail()));
+                    log.warn("User not found for email: {}", MaskUtils.maskEmail(request.getEmail()));
                     return new ResourceNotFoundException("User not found.");
                 });
 
@@ -373,7 +372,7 @@ private final RefreshTokenService refreshTokenService;
 
             if (remainingTtl > 0) {
                 tokenBlacklistService.blacklistToken(cleanToken, remainingTtl);
-                log.info("Blocked token for {} ms.", remainingTtl);
+                log.info("Logged out token for {} ms.", remainingTtl);
             }
         }
 

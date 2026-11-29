@@ -28,19 +28,19 @@ public class RedisEvictionHelper {
                         keysToDelete.add(new String(cursor.next(), StandardCharsets.UTF_8));
                     }
                 } catch (Exception e) {
-                    log.error("Error scanning Redis keys for pattern: {}", pattern, e);
+                    log.error("Error scanning cache keys for pattern: {}", pattern, e);
                 }
                 return null;
             });
 
             if (!keysToDelete.isEmpty()) {
                 redisTemplate.unlink(keysToDelete);
-                log.debug("Evicted {} keys matching pattern: {}", keysToDelete.size(), pattern);
+                log.debug("Cleared {} cache keys for: {}", keysToDelete.size(), pattern);
             } else {
-                log.debug("No keys found for eviction pattern: {}", pattern);
+                log.debug("No cache keys found for: {}", pattern);
             }
         } catch (Exception e) {
-            log.error("Failed to evict cache entries by prefix: {}", pattern, e);
+            log.error("Failed to clear cache keys for: {}", pattern, e);
         }
     }
 
@@ -48,9 +48,9 @@ public class RedisEvictionHelper {
         String key = cacheName + "::" + exactKey;
         try {
             redisTemplate.unlink(key);
-            log.debug("Evicted cache entry: {}", key);
+            log.debug("Cleared cache entry: {}", key);
         } catch (Exception e) {
-            log.error("Failed to evict cache entry: {}", key, e);
+            log.error("Failed to clear cache entry: {}", key, e);
         }
     }
 

@@ -153,6 +153,11 @@ public class PostServiceImpl implements PostService {
                     return new ResourceNotFoundException("User not found ");
                 });
 
+        if (authenticatedUser.isBanned()) {
+            log.warn("Post creation blocked: user {} is banned.", authenticatedUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         String cleanTitle = sanitizeInput(dto.getTitle());
         String cleanDescription = sanitizeInput(dto.getDescription());
         String cleanProjectUrl = sanitizeInput(dto.getProjectUrl());
@@ -285,6 +290,11 @@ public class PostServiceImpl implements PostService {
                     return new AccessDeniedException("Authenticated user session data not found");
                 });
 
+        if (user.isBanned()) {
+            log.warn("Post delete blocked: user {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         if (!post.getUser().getHotdropId().equals(currentHotdropId)) {
             log.warn("User {} cannot delete post {} owned by {}", MaskUtils.maskIdentifier(currentHotdropId), postId, post.getUser().getHotdropId());
             throw new AccessDeniedException("Access Denied: You can only delete your own post!!");
@@ -411,6 +421,11 @@ public class PostServiceImpl implements PostService {
             return new AccessDeniedException("User not found");
         });
 
+        if (user.isBanned()) {
+            log.warn("Like action blocked: user {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         Optional<Like> existingLike = likeRepo.findByUserAndPost(user, post);
 
         if (existingLike.isPresent()) {
@@ -464,6 +479,11 @@ public class PostServiceImpl implements PostService {
                     return new AccessDeniedException("User not found");
                 });
 
+        if (user.isBanned()) {
+            log.warn("Comment action blocked: user {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         Comment comment = Comment.builder()
                 .text(text.trim())
                 .user(user)
@@ -509,6 +529,11 @@ public class PostServiceImpl implements PostService {
                     log.warn("User not found with id: {}", MaskUtils.maskIdentifier(hotdropId));
                     return new AccessDeniedException("User not found");
                 });
+
+        if (currentUser.isBanned()) {
+            log.warn("Comment delete blocked: user {} is banned.", currentUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
         Post post = comment.getPost();
         boolean isCommentOwner = comment.getUser().getId().equals(currentUser.getId());
         boolean isPostOwner = post.getUser().getId().equals(currentUser.getId());

@@ -293,7 +293,7 @@ function AllPost() {
         setLikePost((prev) => (prev ? applyFinal(prev) : null));
       }
     } catch (err) {
-      console.error("Like error, rolling back:", err);
+      console.error("Could not update like, undoing change:", err);
       // Revert back immediately if error occurs
       const rollback = (p) => {
         const pId = p.id || p._id;

@@ -107,7 +107,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
         boolean authenticated = isAuthenticatedUser(request);
 
         if (isLinkAction || authenticated) {
-            log.warn("OAuth2 account linking rejected: initiating linking while authenticated or via action=link is prohibited.");
+            log.warn("Account linking rejected: cannot link accounts while logged in.");
             if (redisTemplate != null) {
                 redisTemplate.delete(OAuth2AccountServiceImpl.LINK_INTENT_PREFIX + authorizationRequest.getState());
                 redisTemplate.delete(OAuth2AccountServiceImpl.LINK_UNAUTHORIZED_PREFIX + authorizationRequest.getState());
@@ -209,8 +209,8 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
             oos.flush();
             return Base64.getUrlEncoder().encodeToString(baos.toByteArray());
         } catch (IOException e) {
-            log.error("Failed to serialize OAuth2AuthorizationRequest", e);
-            throw new IllegalArgumentException("Could not serialize authorization request", e);
+            log.error("Could not save login session", e);
+            throw new IllegalArgumentException("Could not save login request", e);
         }
     }
 
@@ -222,10 +222,10 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
             if (obj instanceof OAuth2AuthorizationRequest authRequest) {
                 return authRequest;
             }
-            log.warn("Deserialized object is not an OAuth2AuthorizationRequest: {}", obj != null ? obj.getClass().getName() : "null");
+            log.warn("Invalid login session data: {}", obj != null ? obj.getClass().getName() : "null");
             return null;
         } catch (Exception e) {
-            log.warn("Failed to deserialize OAuth2AuthorizationRequest from cookie: {}", e.getMessage());
+            log.warn("Could not read login session from cookie: {}", e.getMessage());
             return null;
         }
     }

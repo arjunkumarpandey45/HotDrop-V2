@@ -2,6 +2,7 @@ package com.arjun.hotdrop_backend.service.impl;
 
 
 import com.arjun.hotdrop_backend.dto.DeveloperDashboardStatsDto;
+import com.arjun.hotdrop_backend.entity.User;
 import com.arjun.hotdrop_backend.mapper.DeveloperDashboardMapper;
 import com.arjun.hotdrop_backend.repository.PostRepo;
 import com.arjun.hotdrop_backend.repository.UserRepo;
@@ -31,9 +32,15 @@ public class DeveloperDashboardServiceImpl implements DeveloperDashboardService 
     public DeveloperDashboardStatsDto getUserDashboardStats(String hotdropId) {
         log.info("Calculating dashboard stats for user: {}", MaskUtils.maskIdentifier(hotdropId));
 
-        UUID userId = userRepository.findByHotdropId(hotdropId)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + hotdropId))
-                .getId();
+        User user = userRepository.findByHotdropId(hotdropId).orElseThrow(() -> new UsernameNotFoundException("User not found: " + hotdropId));
+        if (user.isBanned()) {
+            log.warn("Dashboard stats blocked: user {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+        UUID userId = user.getId();
+
+
+
 
         PostRepo.PostStatsProjection stats = postRepository.getStatsByUserId(userId);
 

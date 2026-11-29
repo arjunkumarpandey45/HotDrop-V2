@@ -64,7 +64,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException {
         if (response.isCommitted()) {
-            log.debug("Response has already been committed. Unable to redirect.");
+            log.debug("Response already sent. Cannot redirect.");
             return;
         }
 
@@ -79,14 +79,14 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                     .queryParam("action", "linked")
                     .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
                     .build().toUriString();
-            log.info("OAuth2 account linking successful for user {}. Redirecting to frontend settings.",
+            log.info("Account link successful for user {}. Redirecting to settings.",
                     customOAuth2User.getUser().getHotdropId());
         } else if (customOAuth2User.getFlowStatus() == OAuthFlowStatus.AUTHENTICATED) {
             String code = oAuth2AccountService.createExchangeCode(customOAuth2User.getUser().getId());
             targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                     .queryParam("code", code)
                     .build().toUriString();
-            log.info("OAuth2 authentication successful. Redirecting user {} with exchange code",
+            log.info("Social login successful for user {}. Redirecting.",
                     customOAuth2User.getUser().getHotdropId());
         } else {
             // LINK_REQUIRED
@@ -120,7 +120,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                     .queryParam("token", token)
                     .build().toUriString();
 
-            log.info("OAuth2 account linking required for email {}. Redirecting to link confirmation with secure cookie.",
+            log.info("Account link required for {}. Redirecting to confirmation.",
                     customOAuth2User.getOAuth2UserInfo().getEmail());
         }
 
@@ -136,7 +136,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
         }
 
         if (principal instanceof OAuth2User oAuth2User) {
-            log.info("Resolving user from standard OAuth2 principal: {}", principal.getClass().getName());
+            log.info("Finding user from social login: {}", principal.getClass().getName());
 
             String registrationId = null;
             if (authentication instanceof OAuth2AuthenticationToken oauthToken) {
@@ -156,7 +156,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             OAuth2UserInfo userInfo = OAuth2UserInfoFactory.getOAuth2UserInfo(registrationId, attributes);
 
             if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
-                throw new IllegalStateException("Email not found from OAuth2 provider attributes.");
+                throw new IllegalStateException("Email not found from social provider.");
             }
 
             String state = request != null ? request.getParameter("state") : null;
@@ -172,7 +172,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
             return resolved;
         }
 
-        throw new IllegalStateException("Unsupported authentication principal type: "
+        throw new IllegalStateException("Unsupported login user type: "
                 + (principal != null ? principal.getClass().getName() : "null"));
     }
 

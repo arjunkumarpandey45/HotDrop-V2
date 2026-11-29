@@ -51,13 +51,13 @@ public class RateLimiterServiceImpl implements RateLimiterService {
             boolean consumed = bucket.tryConsume(1);
 
             if (!consumed) {
-                log.warn("Rate limit breached in Redis for key: {}. Request blocked.", fullKey);
+                log.warn("Too many requests for key: {}. Request blocked.", fullKey);
             } else {
-                log.debug("Rate limit token consumed from Redis for key: {}", fullKey);
+                log.debug("Allowed request for key: {}", fullKey);
             }
             return consumed;
         } catch (Exception e) {
-            log.error("Rate limiter service unavailable for key: {}. Reason: {}", key, e.getMessage());
+            log.error("Rate limiter unavailable for key: {}. Error: {}", key, e.getMessage());
             throw new RateLimiterUnavailableException("Rate limiter service is temporarily unavailable", e);
         }
     }

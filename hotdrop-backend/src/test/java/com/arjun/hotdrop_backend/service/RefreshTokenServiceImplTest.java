@@ -150,5 +150,31 @@ class RefreshTokenServiceImplTest {
             verify(refreshTokenRepo).delete(expiredToken);
             verify(refreshTokenRepo, never()).save(any(RefreshToken.class));
         }
+
+        @Test
+        @DisplayName("Should delete refresh token and throw IllegalStateException when user is banned")
+        void verifyAndRotate_BannedUser_DeletesAndThrowsException() {
+            String tokenString = "valid_token_banned_user";
+            User bannedUser = User.builder()
+                    .id(UUID.randomUUID())
+                    .hotdropId("banneduser")
+                    .banned(true)
+                    .build();
+            RefreshToken token = RefreshToken.builder()
+                    .token(tokenString)
+                    .user(bannedUser)
+                    .expiryDate(Instant.now().plusSeconds(1000))
+                    .build();
+
+            when(refreshTokenRepo.findByToken(tokenString)).thenReturn(Optional.of(token));
+
+            assertThatThrownBy(() -> refreshTokenService.verifyAndRotate(tokenString))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Your account has been banned.");
+
+            verify(refreshTokenRepo).delete(token);
+            verify(refreshTokenRepo).deleteByUser(bannedUser);
+            verify(refreshTokenRepo, never()).save(any(RefreshToken.class));
+        }
     }
 }

@@ -12,7 +12,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "../../store/useAuthStore";
-import { showErrorToast, showSuccessToast } from "../../toast/Toast";
+import { showErrorToast, showSuccessToast, showBannedToast } from "../../toast/Toast";
 import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
 
 const Login = () => {
@@ -65,12 +65,21 @@ const Login = () => {
 
         navigate("/", { replace: true });
       } else if (result.status !== 429) {
-        showErrorToast(result.message || "Invalid credentials.");
+        if (typeof result.message === "string" && result.message.toLowerCase().includes("banned")) {
+          showBannedToast();
+        } else {
+          showErrorToast(result.message || "Invalid credentials.");
+        }
       }
     } catch (error) {
-      console.error("Login catch error:", error);
+      console.error("Login failed:", error);
       if (error.response?.status !== 429) {
-        showErrorToast("Something went wrong.");
+        const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message;
+        if (typeof errorMsg === "string" && errorMsg.toLowerCase().includes("banned")) {
+          showBannedToast();
+        } else {
+          showErrorToast(error.response?.data?.message || "Something went wrong.");
+        }
       }
     } finally {
       setLoading(false);

@@ -66,12 +66,12 @@ public class GlobalExceptionHandler {
             errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
 
-        log.warn("Validation constraints breached at [{}] with {} errors", request.getRequestURI(), errors.size());
+        log.warn("Validation failed at [{}] with {} errors", request.getRequestURI(), errors.size());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.BAD_REQUEST.value(),
                 "Validation Failed",
-                "Input validation constraints breached.",
+                "Validation failed.",
                 request.getRequestURI(),
                 getRequestId()
         );
@@ -84,7 +84,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleRateLimitExceeded(
             RateLimitExceededException ex, HttpServletRequest request) {
 
-        log.warn("Rate limit breached at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Too many requests at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.TOO_MANY_REQUESTS.value(), HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(), ex.getMessage(), request.getRequestURI(), getRequestId());
 
@@ -96,13 +96,13 @@ public class GlobalExceptionHandler {
             RateLimiterUnavailableException ex, HttpServletRequest request) {
 
         String requestId = getRequestId();
-        log.error("Rate limiting service unavailable at [{}] (request ID: {}): {}",
+        log.error("Rate limit service unavailable at [{}] (request ID: {}): {}",
                 request.getRequestURI(), requestId, ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.SERVICE_UNAVAILABLE.value(),
                 HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),
-                "Rate limiting service is temporarily unavailable. Please try again shortly.",
+                "Rate limiting service is temporarily unavailable. Please try again soon.",
                 request.getRequestURI(),
                 requestId
         );
@@ -115,13 +115,13 @@ public class GlobalExceptionHandler {
             ExternalServiceException ex, HttpServletRequest request) {
 
         String requestId = getRequestId();
-        log.error("External service failure at [{}] (request ID: {}): {}",
+        log.error("External service failed at [{}] (request ID: {}): {}",
                 request.getRequestURI(), requestId, ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.BAD_GATEWAY.value(),
                 HttpStatus.BAD_GATEWAY.getReasonPhrase(),
-                "Image upload service is temporarily unavailable. Please try again shortly.",
+                "Image upload service is temporarily unavailable. Please try again soon.",
                 request.getRequestURI(),
                 requestId
         );
@@ -133,9 +133,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request) {
 
-        log.warn("Authentication failed at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Login failed at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
-        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.UNAUTHORIZED.value(), HttpStatus.UNAUTHORIZED.getReasonPhrase(), "Invalid hotdropId/email or password credentials.", request.getRequestURI(), getRequestId());
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.UNAUTHORIZED.value(), HttpStatus.UNAUTHORIZED.getReasonPhrase(), "Invalid HotDrop ID, email, or password.", request.getRequestURI(), getRequestId());
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
     }
@@ -146,7 +146,11 @@ public class GlobalExceptionHandler {
 
         log.warn("Access denied at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
-        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.FORBIDDEN.value(), HttpStatus.FORBIDDEN.getReasonPhrase(), "You do not have permission to access this resource.", request.getRequestURI(), getRequestId());
+        String message = (ex.getMessage() != null && ex.getMessage().toLowerCase(java.util.Locale.ROOT).contains("banned"))
+                ? "Your account has been banned."
+                : "You do not have permission to access this resource.";
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.FORBIDDEN.value(), HttpStatus.FORBIDDEN.getReasonPhrase(), message, request.getRequestURI(), getRequestId());
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
     }
@@ -155,7 +159,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleResourceNotFoundException(
             ResourceNotFoundException ex, HttpServletRequest request) {
 
-        log.warn("Resource not found at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Not found at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.NOT_FOUND.value(), HttpStatus.NOT_FOUND.getReasonPhrase(), ex.getMessage(), request.getRequestURI(), getRequestId());
 
@@ -177,7 +181,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleIllegalStateException(
             IllegalStateException ex, HttpServletRequest request) {
 
-        log.warn("Invalid state/business rule violation at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Invalid request at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.BAD_REQUEST.value(), HttpStatus.BAD_REQUEST.getReasonPhrase(), ex.getMessage(), request.getRequestURI(), getRequestId());
 
@@ -188,12 +192,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleNoResourceFoundException(
             NoResourceFoundException ex, HttpServletRequest request) {
 
-        log.warn("Resource or route not found at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Route not found at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.NOT_FOUND.value(),
                 HttpStatus.NOT_FOUND.getReasonPhrase(),
-                "The requested resource was not found: " + request.getRequestURI(),
+                "Not found: " + request.getRequestURI(),
                 request.getRequestURI(),
                 getRequestId()
         );
@@ -205,7 +209,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleMethodArgumentTypeMismatch(
             MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
 
-        log.warn("Invalid method argument type at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Invalid parameter type at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         String message = String.format("Parameter '%s' has invalid value: %s", ex.getName(), ex.getValue());
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
@@ -228,12 +232,12 @@ public class GlobalExceptionHandler {
             errors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage());
         }
 
-        log.warn("Constraint violation at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Validation error at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.BAD_REQUEST.value(),
                 "Validation Failed",
-                "Constraint validation failed.",
+                "Validation failed.",
                 request.getRequestURI(),
                 getRequestId()
         );
@@ -280,7 +284,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleDataIntegrityViolation(
             DataIntegrityViolationException ex, HttpServletRequest request) {
 
-        log.warn("Database conflict / integrity violation at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Database conflict at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.CONFLICT.value(),
@@ -298,12 +302,12 @@ public class GlobalExceptionHandler {
             Exception ex, HttpServletRequest request) {
 
         String requestId = getRequestId();
-        log.error("Unexpected error at [{}] (request ID {}): {}", request.getRequestURI(), requestId, ex.getMessage(), ex);
+        log.error("Error at [{}] (request ID {}): {}", request.getRequestURI(), requestId, ex.getMessage(), ex);
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                "An unexpected system error occurred. Reference ID: " + (requestId != null ? requestId : "N/A"),
+                "Something went wrong. Reference ID: " + (requestId != null ? requestId : "N/A"),
                 request.getRequestURI(),
                 requestId
         );

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { showRateLimitToast } from "../toast/Toast";
+import { showRateLimitToast, showBannedToast } from "../toast/Toast";
 
 const URL = import.meta.env.VITE_BACKEND_URL;
 
@@ -25,9 +25,7 @@ const processQueue = (error, token = null) => {
 
 API.interceptors.request.use(
   (config) => {
-    console.log(
-      `🚀 ${config.method?.toUpperCase()} ${config.baseURL || ""}${config.url}`
-    );
+    console.log(`${config.method?.toUpperCase()} ${config.baseURL || ""}${config.url}`);
     return config;
   },
   (error) => Promise.reject(error)
@@ -37,6 +35,26 @@ API.interceptors.response.use(
   (response) => response,
 
   async (error) => {
+    // Intercept banned account errors
+    const errorData = error.response?.data;
+    const errorMsg =
+      typeof errorData === "string"
+        ? errorData
+        : errorData?.message || errorData?.error || "";
+
+    const isBannedResponse =
+      (typeof errorMsg === "string" && errorMsg.toLowerCase().includes("banned")) ||
+      errorData?.errorCode === "ACCOUNT_BANNED" ||
+      errorData?.error === "account_banned";
+
+    if (isBannedResponse) {
+      showBannedToast();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("hotdrop:banned"));
+      }
+      throw error;
+    }
+
     // 1. Intercept 429 Too Many Requests (Rate Limiting)
     if (error.response?.status === 429) {
       const data = error.response.data;
@@ -99,17 +117,17 @@ API.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        console.log("🔄 Access Token Expired. Refreshing via /auth/refresh...");
+        console.log("Access token expired. Refreshing...");
 
         const refreshRes = await API.post("/auth/refresh");
 
-        console.log("✅ Token Refreshed Successfully:", refreshRes.data?.message || "200 OK");
+        console.log("Token refreshed successfully.");
         processQueue(null, refreshRes);
         isRefreshing = false;
 
         return API(originalRequest);
       } catch (refreshError) {
-        console.warn("❌ Refresh Token Expired or Invalid");
+        console.warn("Refresh token expired or invalid.");
         processQueue(refreshError, null);
         isRefreshing = false;
         throw refreshError;

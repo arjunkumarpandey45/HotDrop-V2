@@ -80,6 +80,11 @@ public class UserServiceImpl implements UserService {
                     return new AccessDeniedException("Authenticated user not found");
                 });
 
+        if (currentUser.isBanned()) {
+            log.warn("Follow action blocked: user {} is banned.", currentUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         User targetUser = userRepo.findById(userIdToFollow)
                 .orElseThrow(() -> {
                     log.warn("Target user not found: {}", userIdToFollow);
@@ -230,6 +235,11 @@ public class UserServiceImpl implements UserService {
                     return new AccessDeniedException("Authenticated user session data not found");
                 });
 
+        if (currentUser.isBanned()) {
+            log.warn("Profile update blocked: user {} is banned.", currentUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         if (userIdFromParams != null && !currentUser.getId().equals(userIdFromParams)) {
             log.warn("User {} cannot edit profile of user: {}", MaskUtils.maskIdentifier(currentHotdropId), userIdFromParams);
             throw new AccessDeniedException("Access Denied: You are not the owner of this profile");
@@ -333,6 +343,11 @@ public class UserServiceImpl implements UserService {
                     return new ResourceNotFoundException("User not found with email: " + hotdropId);
                 });
 
+        if (user.isBanned()) {
+            log.warn("User {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
         return getMe(user.getId());
     }
 
@@ -346,6 +361,11 @@ public class UserServiceImpl implements UserService {
                     log.warn("User not found with id: {}", userId);
                     return new ResourceNotFoundException("User not found with ID: " + userId);
                 });
+
+        if (user.isBanned()) {
+            log.warn("User {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
 
         List<Post> userPosts = postRepo.findByUserIdOrderByCreatedAtDesc(userId);
         int followerCount = followRepo.countByFollowing(user);

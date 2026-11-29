@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Lock, Eye, EyeOff, Loader2, Link2, ShieldCheck, ArrowRight } from "lucide-react";
 import api from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
-import { showErrorToast, showSuccessToast } from "../../toast/Toast";
+import { showErrorToast, showSuccessToast, showBannedToast } from "../../toast/Toast";
 
 const OAuth2Redirect = () => {
   const [searchParams] = useSearchParams();
@@ -35,12 +35,28 @@ const OAuth2Redirect = () => {
       } catch {
         decodedError = error;
       }
-      showErrorToast(decodedError || "Authentication failed");
-      const loggedIn = useAuthStore.getState().isLoggedIn;
-      if (loggedIn) {
-        navigate("/settings#auth-methods", { replace: true });
-      } else {
+      const isBanned =
+        typeof decodedError === "string" &&
+        (decodedError.toLowerCase() === "account_banned" || decodedError.toLowerCase().includes("banned"));
+
+      if (isBanned) {
+        showBannedToast();
+        useAuthStore.setState({
+          user: null,
+          userPosts: [],
+          isLoggedIn: false,
+          isCheckingAuth: false,
+          hasInitializedAuth: true,
+        });
         navigate("/login", { replace: true });
+      } else {
+        showErrorToast(decodedError || "Authentication failed");
+        const loggedIn = useAuthStore.getState().isLoggedIn;
+        if (loggedIn) {
+          navigate("/settings#auth-methods", { replace: true });
+        } else {
+          navigate("/login", { replace: true });
+        }
       }
       return;
     }
@@ -66,13 +82,17 @@ const OAuth2Redirect = () => {
             throw new Error("No user profile received");
           }
         } catch (err) {
-          console.error("OAuth exchange failed:", err);
+          console.error("Social login failed:", err);
           const msg =
             err.response?.data?.message ||
             err.response?.data?.error ||
             err.message ||
             "Authentication exchange failed.";
-          showErrorToast(msg);
+          if (typeof msg === "string" && msg.toLowerCase().includes("banned")) {
+            showBannedToast();
+          } else {
+            showErrorToast(msg);
+          }
           navigate("/login", { replace: true });
         }
       };
@@ -129,12 +149,16 @@ const OAuth2Redirect = () => {
         throw new Error("Unable to establish session");
       }
     } catch (err) {
-      console.error("Account linking error:", err);
+      console.error("Account link failed:", err);
       const msg =
         err.response?.data?.message ||
         err.response?.data?.error ||
         "Incorrect password. Failed to link account.";
-      showErrorToast(msg);
+      if (typeof msg === "string" && msg.toLowerCase().includes("banned")) {
+        showBannedToast();
+      } else {
+        showErrorToast(msg);
+      }
     } finally {
       setSubmitting(false);
     }

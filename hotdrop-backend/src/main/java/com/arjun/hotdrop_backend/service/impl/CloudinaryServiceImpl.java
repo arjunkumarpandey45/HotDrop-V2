@@ -61,24 +61,24 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     @Override
     public boolean deleteImage(String publicId) {
         if (publicId == null || publicId.isBlank()) {
-            log.warn("Cannot delete image: publicId is null or empty.");
+            log.warn("Cannot delete image: image ID is missing.");
             return false;
         }
 
-        log.info("Deleting image with public ID: {}", publicId);
+        log.info("Deleting image: {}", publicId);
         try {
             Map<?, ?> result = cloudinary.uploader().destroy(publicId, ObjectUtils.emptyMap());
             String status = result != null ? (String) result.get("result") : null;
 
             if ("ok".equalsIgnoreCase(status) || "not found".equalsIgnoreCase(status)) {
-                log.info("Successfully deleted (or confirmed absent) image with public ID: {}, status: {}", publicId, status);
+                log.info("Deleted image: {}, status: {}", publicId, status);
                 return true;
             } else {
-                log.warn("Cloudinary delete returned unexpected status: {} for public ID: {}", status, publicId);
+                log.warn("Image delete returned status: {} for ID: {}", status, publicId);
                 return false;
             }
         } catch (Exception e) {
-            log.error("Failed to delete image with public ID: {} due to error: {}", publicId, sanitizeMessage(e.getMessage()));
+            log.error("Failed to delete image {}: {}", publicId, sanitizeMessage(e.getMessage()));
             return false;
         }
     }

@@ -76,7 +76,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
     @Transactional
     public CustomOAuth2User processOAuth2User(OAuth2UserInfo userInfo, AuthProvider provider, UUID linkingUserId) {
         if (linkingUserId != null) {
-            log.warn("Account linking rejected: logged-in user {} attempted to link account.", linkingUserId);
+            log.warn("Account link rejected: cannot link accounts while logged in (user: {}).", linkingUserId);
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("linking_prohibited",
                             "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page.",
@@ -98,7 +98,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         // Scenario 4: Google email is not verified
         if (!userInfo.isEmailVerified()) {
-            log.warn("Account link rejected for user {}: Google email is unverified.", currentUser.getHotdropId());
+            log.warn("Account link rejected for {}: Google email is unverified.", currentUser.getHotdropId());
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_google_email",
                             "Your Google email is not verified. Please verify your email with Google.",
@@ -112,7 +112,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         // Scenario 2: Emails do not match
         if (hotdropEmail.isBlank() || googleEmail.isBlank() || !hotdropEmail.equals(googleEmail)) {
-            log.warn("Account link rejected for user {}: email mismatch (HotDrop: {}, Google: {})",
+            log.warn("Account link rejected for {}: email mismatch (HotDrop: {}, Google: {})",
                     currentUser.getHotdropId(),
                     MaskUtils.maskEmail(hotdropEmail),
                     MaskUtils.maskEmail(googleEmail));
@@ -129,16 +129,15 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         // Scenario 3 & 5: Check whether Google provider subject ID is already linked
         Optional<UserOAuthAccount> existingAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
         if (existingAccountOpt.isPresent()) {
-            UserOAuthAccount existingAccount = existingAccountOpt.get();
-            User linkedUser = existingAccount.getUser();
+            User existingAccount = existingAccountOpt.get().getUser();
 
-            if (linkedUser.getId().equals(currentUser.getId())) {
-                log.info("Google identity {} is already linked to current user {}. Graceful idempotent completion.",
+            if (existingAccount.getId().equals(currentUser.getId())) {
+                log.info("Google account {} is already linked to user {}.",
                         providerUserId, currentUser.getHotdropId());
                 return CustomOAuth2User.linkSuccess(userInfo, currentUser);
             } else {
-                log.warn("Account link rejected: Google identity {} is already linked to another user: {}. Rejecting link for user {}.",
-                        providerUserId, linkedUser.getHotdropId(), currentUser.getHotdropId());
+                log.warn("Account link rejected: Google account {} is already linked to {}.",
+                        providerUserId, existingAccount.getHotdropId());
                 throw new OAuth2AuthenticationException(
                         new OAuth2Error("account_conflict",
                                 "This " + provider.name() + " account is already linked to another HotDrop account.",
@@ -176,16 +175,16 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         try {
             userOAuthAccountRepo.save(newAccount);
-            log.info("Successfully linked {} identity {} to user {}", provider, providerUserId, currentUser.getHotdropId());
+            log.info("Linked {} account {} to user {}", provider, providerUserId, currentUser.getHotdropId());
             return CustomOAuth2User.linkSuccess(userInfo, currentUser);
         } catch (DataIntegrityViolationException e) {
-            log.warn("Concurrent link race detected for provider {} providerUserId {}. Resolving race condition.",
+            log.warn("Concurrent link detected for {} {}. Retrying.",
                     provider, providerUserId);
             Optional<UserOAuthAccount> resolvedOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
             if (resolvedOpt.isPresent()) {
                 User resolvedUser = resolvedOpt.get().getUser();
                 if (resolvedUser.getId().equals(currentUser.getId())) {
-                    log.info("Concurrent link race resolved: current user {} successfully owns the link", currentUser.getHotdropId());
+                    log.info("Concurrent link resolved for user {}", currentUser.getHotdropId());
                     return CustomOAuth2User.linkSuccess(userInfo, currentUser);
                 } else {
                     log.warn("Concurrent link race resolved: another user {} won the race for providerUserId {}",
@@ -206,12 +205,12 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         String providerUserId = userInfo.getId();
         String email = userInfo.getEmail() != null ? userInfo.getEmail().trim().toLowerCase(Locale.ROOT) : null;
 
-        log.info("Processing OAuth2 user from provider: {}, providerUserId: {}, email: {}",
-                provider, providerUserId, email != null ? MaskUtils.maskEmail(email) : "null");
+        log.info("Processing social login from {}: {} ({})",
+                provider, providerUserId, email != null ? MaskUtils.maskEmail(email) : "none");
 
         // Rule D: Reject unverified or missing Google emails
         if (provider == AuthProvider.GOOGLE && (!userInfo.isEmailVerified() || email == null || email.isBlank())) {
-            log.warn("OAuth2 rejected for provider {}: Google email is unverified or missing.", provider);
+            log.warn("Login rejected for {}: Google email is unverified or missing.", provider);
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_google_email",
                             "Your Google email is not verified. Please verify your email with Google.",
@@ -222,7 +221,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         // Rule D: Reject unverified or missing GitHub emails
         if (provider == AuthProvider.GITHUB && (!userInfo.isEmailVerified() || email == null || email.isBlank())) {
-            log.warn("OAuth2 rejected for provider {}: GitHub email is unverified or missing.", provider);
+            log.warn("Login rejected for {}: GitHub email is unverified or missing.", provider);
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_github_email",
                             "Your GitHub email is not verified. Please verify your email with GitHub.",
@@ -247,7 +246,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 userRepo.save(existingUser);
             }
 
-            log.info("Case A: OAuth account matched existing link for user: {}", existingUser.getHotdropId());
+            log.info("Matched linked account for user: {}", existingUser.getHotdropId());
             return CustomOAuth2User.authenticated(userInfo, existingUser);
         }
 
@@ -261,13 +260,13 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                     throw new IllegalStateException("Your account has been banned.");
                 }
 
-                log.info("Case B: Existing user with email {} found. Requiring account linking.", MaskUtils.maskEmail(email));
+                log.info("Found existing user with email {}. Account link required.", MaskUtils.maskEmail(email));
                 return CustomOAuth2User.linkRequired(userInfo, existingUser);
             }
         }
 
         // Case C: Auto-provision new User
-        log.info("Case C: No account found for email {}. Auto-provisioning new user.", email != null ? MaskUtils.maskEmail(email) : "unknown");
+        log.info("No account found for {}. Creating new user.", email != null ? MaskUtils.maskEmail(email) : "unknown");
         Role userRole = roleRepo.findByRoleName(RoleType.USER)
                 .orElseThrow(() -> new ResourceNotFoundException("Default role 'USER' not found."));
 
@@ -325,7 +324,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw e;
         }
 
-        log.info("Provisioned new user {} with {} OAuth account", savedUser.getHotdropId(), provider);
+        log.info("Created user {} with {} account", savedUser.getHotdropId(), provider);
         return CustomOAuth2User.authenticated(userInfo, savedUser);
     }
 
@@ -343,7 +342,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             String userIdStr = redisTemplate.opsForValue().getAndDelete(intentKey);
 
             if ("true".equalsIgnoreCase(isUnauth) || (userIdStr != null && !userIdStr.isBlank())) {
-                log.warn("OAuth linking intent rejected for state {}: logged-in linking is prohibited.", state);
+                log.warn("Account link rejected for state {}: cannot link while logged in.", state);
                 throw new OAuth2AuthenticationException(
                         new OAuth2Error("linking_prohibited",
                                 "Account linking cannot be initiated by an authenticated user. Please sign out and continue from the login page.",
@@ -360,7 +359,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
     public String createExchangeCode(UUID userId) {
         String code = UUID.randomUUID().toString();
         redisTemplate.opsForValue().set(EXCHANGE_CODE_PREFIX + code, userId.toString(), EXCHANGE_CODE_TTL);
-        log.debug("Created OAuth exchange code for user {}", userId);
+        log.debug("Created login code for user {}", userId);
         return code;
     }
 
@@ -370,11 +369,11 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         try {
             String json = objectMapper.writeValueAsString(linkData);
             redisTemplate.opsForValue().set(LINK_TOKEN_PREFIX + token, json, LINK_TOKEN_TTL);
-            log.debug("Created OAuth link token for user {}", linkData.getUserId());
+            log.debug("Created link token for user {}", linkData.getUserId());
             return token;
         } catch (Exception e) {
-            log.error("Failed to serialize OAuth link data", e);
-            throw new RuntimeException("Could not initiate account linking", e);
+            log.error("Could not save link data", e);
+            throw new RuntimeException("Could not start account link", e);
         }
     }
 
@@ -382,13 +381,13 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
     @Transactional
     public AuthResultDto exchangeCode(String code) {
         if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException("Authorization exchange code is required.");
+            throw new IllegalArgumentException("Login code is required.");
         }
 
         String key = EXCHANGE_CODE_PREFIX + code;
         String userIdStr = redisTemplate.opsForValue().getAndDelete(key);
         if (userIdStr == null) {
-            log.warn("OAuth exchange failed: code expired or invalid.");
+            log.warn("Login code expired or invalid.");
             throw new IllegalArgumentException("Invalid or expired authorization code.");
         }
 
@@ -413,7 +412,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         LoginResponseDto loginResponse = authMapper.toLoginResponseDto(user.getHotdropId(), user.getEmail(), roles);
         loginResponse.setId(user.getId());
-        log.info("OAuth exchange completed successfully for user: {}", user.getHotdropId());
+        log.info("Social login completed for user: {}", user.getHotdropId());
 
         return authMapper.toAuthResultDto(accessToken, refreshToken.getToken(), loginResponse);
     }
@@ -431,7 +430,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         String key = LINK_TOKEN_PREFIX + token;
         String json = redisTemplate.opsForValue().getAndDelete(key);
         if (json == null) {
-            log.warn("OAuth link failed: token expired or invalid.");
+            log.warn("Link token expired or invalid.");
             throw new IllegalArgumentException("Invalid or expired linking token. Please try signing in again.");
         }
 
@@ -439,7 +438,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         try {
             linkData = objectMapper.readValue(json, OAuthLinkData.class);
         } catch (Exception e) {
-            log.error("Failed to deserialize link token data", e);
+            log.error("Could not read link token data", e);
             throw new IllegalArgumentException("Corrupted link token session.");
         }
 
@@ -457,8 +456,8 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         }
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            log.warn("Account link failed: invalid password for user {}", user.getHotdropId());
-            throw new BadCredentialsException("Invalid password. Linking failed.");
+            log.warn("Account link failed: wrong password for user {}", user.getHotdropId());
+            throw new BadCredentialsException("Invalid password. Account link failed.");
         }
 
         // Rule D: Strict email matching
@@ -489,11 +488,11 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         if (existingLinkOpt.isPresent()) {
             User linkedUser = existingLinkOpt.get().getUser();
             if (!linkedUser.getId().equals(user.getId())) {
-                log.warn("Account link rejected: provider account {} ({}) already linked to user {}",
+                log.warn("Account link rejected: account {} ({}) is already linked to user {}",
                         linkData.getProvider(), linkData.getProviderUserId(), linkedUser.getHotdropId());
                 throw new IllegalStateException("This " + linkData.getProvider() + " account is already linked to another HotDrop user.");
             }
-            log.info("{} identity {} is already linked to user {}. Idempotent completion.",
+            log.info("{} account {} is already linked to user {}.",
                     linkData.getProvider(), linkData.getProviderUserId(), user.getHotdropId());
         } else {
             UserOAuthAccount account = UserOAuthAccount.builder()
@@ -504,9 +503,9 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                     .build();
             try {
                 userOAuthAccountRepo.save(account);
-                log.info("Successfully linked provider {} to user {}", linkData.getProvider(), user.getHotdropId());
+                log.info("Linked {} to user {}", linkData.getProvider(), user.getHotdropId());
             } catch (DataIntegrityViolationException e) {
-                log.warn("Concurrent link race detected for provider {} and user {}", linkData.getProvider(), user.getHotdropId());
+                log.warn("Concurrent link detected for {} and user {}", linkData.getProvider(), user.getHotdropId());
                 Optional<UserOAuthAccount> resolvedOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(linkData.getProvider(), linkData.getProviderUserId());
                 if (resolvedOpt.isPresent() && !resolvedOpt.get().getUser().getId().equals(user.getId())) {
                     throw new IllegalStateException("This " + linkData.getProvider() + " account is already linked to another HotDrop user.");
@@ -538,18 +537,18 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         long oauthCount = userOAuthAccountRepo.countByUserId(user.getId());
 
         if (!hasPassword && oauthCount <= 1) {
-            log.warn("Unlink rejected for user {}: cannot disconnect only authentication method", user.getHotdropId());
+            log.warn("Cannot remove only login method for user {}", user.getHotdropId());
             throw new IllegalStateException("Cannot disconnect your only login method. Please set a password or connect another login method before unlinking " + provider.name() + ".");
         }
 
         if (hasPassword) {
             if (password == null || password.isBlank()) {
-                log.warn("Unlink rejected for user {}: password is required to unlink provider {}", user.getHotdropId(), provider);
+                log.warn("Password required to unlink {} for user {}", provider, user.getHotdropId());
                 throw new IllegalArgumentException("Password is required to disconnect " + provider.name() + ".");
             }
 
             if (!passwordEncoder.matches(password, user.getPassword())) {
-                log.warn("Unlink rejected for user {}: invalid password for disconnecting provider {}", user.getHotdropId(), provider);
+                log.warn("Wrong password when unlinking {} for user {}", provider, user.getHotdropId());
                 throw new BadCredentialsException("Invalid password. Disconnection failed.");
             }
         }
@@ -559,7 +558,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         userOAuthAccountRepo.delete(account);
         userOAuthAccountRepo.flush();
-        log.info("Unlinked provider {} for user {}", provider, user.getHotdropId());
+        log.info("Unlinked {} for user {}", provider, user.getHotdropId());
     }
 
     @Override

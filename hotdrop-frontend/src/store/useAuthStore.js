@@ -165,7 +165,7 @@ export const useAuthStore = create((set, get) => ({
         throw new Error("Invalid User Payload received");
       }
     } catch (error) {
-      console.warn("Auth check failed, falling back to guest mode:", error?.message);
+      console.warn("User is not logged in. Continuing as guest:", error?.message);
       set({
         user: null,
         userPosts: [],
@@ -180,7 +180,7 @@ export const useAuthStore = create((set, get) => ({
     try {
       await api.post("/auth/logout");
     } catch (error) {
-      console.error("Logout Error:", error);
+      console.error("Logout failed:", error);
     } finally {
       set({
         user: null,

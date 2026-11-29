@@ -94,6 +94,21 @@ function AppLayout() {
   }, [checkAuth]);
 
   useEffect(() => {
+    const handleBanned = () => {
+      useAuthStore.setState({
+        user: null,
+        userPosts: [],
+        isLoggedIn: false,
+        isCheckingAuth: false,
+        hasInitializedAuth: true,
+      });
+      navigate('/login', { replace: true });
+    };
+    window.addEventListener('hotdrop:banned', handleBanned);
+    return () => window.removeEventListener('hotdrop:banned', handleBanned);
+  }, [navigate]);
+
+  useEffect(() => {
     if (isCheckingAuth) return;
 
     if (isLoggedIn) {

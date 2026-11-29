@@ -32,7 +32,7 @@ public class DeveloperDashboardController {
 
         return ResponseEntity.ok(ApiResponse.<DeveloperDashboardStatsDto>builder()
                 .statusCode(200)
-                .message("Dashboard analytics generated successfully")
+                .message("Dashboard data loaded successfully")
                 .data(stats)
                 .build());
     }

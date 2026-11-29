@@ -50,6 +50,12 @@ public class OAuth2AuthenticationFailureHandler extends SimpleUrlAuthenticationF
             errorMessage = exception.getMessage();
         }
 
+        if (errorMessage.toLowerCase(java.util.Locale.ROOT).contains("banned")
+                || (exception.getMessage() != null && exception.getMessage().toLowerCase(java.util.Locale.ROOT).contains("banned"))
+                || (exception.getCause() != null && exception.getCause().getMessage() != null && exception.getCause().getMessage().toLowerCase(java.util.Locale.ROOT).contains("banned"))) {
+            errorMessage = "account_banned";
+        }
+
         String targetUrl = UriComponentsBuilder.fromUriString(getNormalizedFrontendUrl() + "/oauth2/redirect")
                 .queryParam("error", errorMessage)
                 .build().toUriString();

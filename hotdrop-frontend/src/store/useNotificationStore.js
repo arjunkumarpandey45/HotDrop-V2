@@ -172,7 +172,7 @@ export const useNotificationStore = create((set, get) => ({
         heartbeatOutgoing: 4000,
         debug: (str) => {
           if (import.meta.env.DEV) {
-            console.log("📡 [STOMP]:", str);
+            console.log("[WebSocket]:", str);
           }
         },
         onConnect: () => {
@@ -181,7 +181,7 @@ export const useNotificationStore = create((set, get) => ({
               const body = JSON.parse(message.body);
               get().addNotification(body);
             } catch (err) {
-              console.error("Failed to parse realtime notification payload:", err);
+              console.error("Could not parse notification data:", err);
             }
           });
 
@@ -190,12 +190,12 @@ export const useNotificationStore = create((set, get) => ({
               const body = JSON.parse(message.body);
               get().addNotification(body);
             } catch (err) {
-              console.error("Failed to parse realtime notification payload:", err);
+              console.error("Could not parse notification data:", err);
             }
           });
         },
         onStompError: (frame) => {
-          console.warn("STOMP error:", frame.headers?.["message"]);
+          console.warn("WebSocket error:", frame.headers?.["message"]);
         },
         onWebSocketError: (event) => {
           console.warn("WebSocket error:", event);
@@ -205,7 +205,7 @@ export const useNotificationStore = create((set, get) => ({
       client.activate();
       stompClient = client;
     } catch (err) {
-      console.warn("WebSocket setup failed, falling back to polling:", err?.message);
+      console.warn("WebSocket failed, using polling instead:", err?.message);
     }
   },
 
@@ -218,7 +218,7 @@ export const useNotificationStore = create((set, get) => ({
       try {
         stompClient.deactivate();
       } catch (err) {
-        console.warn("Error deactivating stomp client:", err);
+        console.warn("Error disconnecting WebSocket:", err);
       }
       stompClient = null;
     }

@@ -73,11 +73,31 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
+        } catch (org.springframework.security.authentication.LockedException e) {
+            log.warn("Access blocked: user is banned at [{}]", request.getRequestURI());
+            SecurityContextHolder.clearContext();
+            writeBannedResponse(response, request.getRequestURI());
+            return;
         } catch (Exception e) {
             log.warn("Authentication failed for token: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void writeBannedResponse(HttpServletResponse response, String path) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+
+        ApiErrorResponseDto errorDto = errorMapper.toApiErrorResponseDto(
+                HttpStatus.FORBIDDEN.value(),
+                HttpStatus.FORBIDDEN.getReasonPhrase(),
+                "Your account has been banned.",
+                path,
+                null
+        );
+
+        response.getWriter().write(objectMapper.writeValueAsString(errorDto));
     }
 
     private String extractJwtFromCookie(HttpServletRequest request) {

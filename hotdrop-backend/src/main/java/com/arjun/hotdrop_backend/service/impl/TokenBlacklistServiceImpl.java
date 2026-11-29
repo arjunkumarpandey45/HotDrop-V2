@@ -31,9 +31,9 @@ public class TokenBlacklistServiceImpl implements TokenBlacklistService {
             String key = BLACKLIST_PREFIX + tokenHash;
 
             redisTemplate.opsForValue().set(key, "1", Duration.ofMillis(remainingExpiryMillis));
-            log.info("Blacklisted token hash {} for {} ms", tokenHash.substring(0, 10) + "...", remainingExpiryMillis);
+            log.info("Blacklisted token {} for {} ms", tokenHash.substring(0, 10) + "...", remainingExpiryMillis);
         } catch (Exception e) {
-            log.error("Failed to blacklist token in Redis", e);
+            log.error("Failed to blacklist token in cache", e);
         }
     }
 
@@ -48,7 +48,7 @@ public class TokenBlacklistServiceImpl implements TokenBlacklistService {
             String key = BLACKLIST_PREFIX + tokenHash;
             return Boolean.TRUE.equals(redisTemplate.hasKey(key));
         } catch (Exception e) {
-            log.error("Error checking token blacklist status in Redis. Failing open.", e);
+            log.error("Could not check if token is blacklisted. Allowing request.", e);
             return false;
         }
     }

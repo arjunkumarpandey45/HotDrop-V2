@@ -59,7 +59,7 @@ public class OAuth2Controller {
     public ResponseEntity<LoginResponseDto> exchangeCode(
             @Valid @RequestBody OAuthExchangeRequestDto requestDto,
             HttpServletRequest request) {
-        log.info("Processing OAuth2 exchange code request.");
+        log.info("Processing OAuth code request.");
         AuthResultDto authResult = oAuth2AccountService.exchangeCode(requestDto.getCode());
         return buildAuthResponse(authResult, isSecure(request));
     }
@@ -70,7 +70,7 @@ public class OAuth2Controller {
             @Valid @RequestBody OAuthLinkRequestDto requestDto,
             HttpServletRequest request,
             HttpServletResponse response) {
-        log.info("Processing OAuth2 account link request with password.");
+        log.info("Processing OAuth link request.");
 
         String token = requestDto.getToken();
         if (token == null || token.isBlank()) {
@@ -144,7 +144,7 @@ public class OAuth2Controller {
                 .sameSite(cookieProperties.getSameSite())
                 .build();
 
-        log.info("User {} authenticated successfully via OAuth.", authResult.getLoginResponse().getHotdropId());
+        log.info("User {} logged in with OAuth.", authResult.getLoginResponse().getHotdropId());
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString())

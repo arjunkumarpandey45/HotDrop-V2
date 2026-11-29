@@ -33,7 +33,7 @@ public class NotificationServiceImpl implements NotificationService {
         if (sender != null && recipient != null && sender.getId().equals(recipient.getId())
                 && type != NotificationType.PROJECT_DEAD
                 && type != NotificationType.PROJECT_LIVE) {
-            log.info("Skipping notification because sender and recipient are the same user ({}).", sender.getHotdropId());
+            log.info("Skipping notification because sender and recipient are the same ({}).", sender.getHotdropId());
             return;
         }
 
@@ -67,7 +67,7 @@ public class NotificationServiceImpl implements NotificationService {
                 payload
         );
 
-        log.info("Sent live notification to user: @{}", recipient.getHotdropId());
+        log.info("Sent notification to user: @{}", recipient.getHotdropId());
     }
 
     @Override

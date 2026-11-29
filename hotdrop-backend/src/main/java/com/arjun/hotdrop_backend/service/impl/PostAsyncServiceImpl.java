@@ -33,8 +33,7 @@ public class PostAsyncServiceImpl implements PostAsyncService {
     @Transactional
     @Override
     public void processTechStackAndStatusAsync(UUID postId, String projectUrl) {
-        log.info("Background thread [{}] started tech stack detection for post: {}",
-                Thread.currentThread().getName(), postId);
+        log.info("Starting tech stack detection for post: {}", postId);
 
         if (projectUrl == null || projectUrl.isBlank()) {
             return;
@@ -48,20 +47,20 @@ public class PostAsyncServiceImpl implements PostAsyncService {
 
             UrlValidationResult validation = urlSecurityValidator.validate(urlToValidate);
             if (!validation.isValid()) {
-                log.warn("Background tech stack detection skipped for prohibited URL '{}': {}",
+                log.warn("Skipping tech detection for unsafe URL '{}': {}",
                         projectUrl, validation.errorMessage());
                 return;
             }
 
             Set<String> autoTags = techStackDetectorService.detectTechStack(projectUrl);
             if (autoTags == null || autoTags.isEmpty()) {
-                log.info("No auto tags detected for post: {}", postId);
+                log.info("No tags detected for post: {}", postId);
                 return;
             }
 
             Post post = postRepo.findById(postId).orElse(null);
             if (post == null) {
-                log.warn("Post {} not found during background tech detection", postId);
+                log.warn("Post not found for tech detection: {}", postId);
                 return;
             }
 
@@ -71,7 +70,7 @@ public class PostAsyncServiceImpl implements PostAsyncService {
             post.setTags(new java.util.ArrayList<>(updatedTags));
 
             postRepo.save(post);
-            log.info("Successfully updated post {} with detected tags: {}", postId, updatedTags);
+            log.info("Updated post {} with tags: {}", postId, updatedTags);
 
 
             redisEvictionHelper.evictCacheEntryExact("postDetails", postId.toString());

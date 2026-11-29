@@ -264,14 +264,14 @@ const CreatePost = ({ isOpen, onClose }) => {
                 setTags((prev) => Array.from(new Set([...prev, ...detected])));
             }
             if (isDead) {
-                showPostErrorToast("Link is dead or completely unreachable.");
+                showPostErrorToast("Project link is not working.");
             }
         } catch (error) {
-            console.error("Link Verification Error:", error);
+            console.error("Link check failed:", error);
             setFormData((prev) => ({ ...prev, isLinkDead: true }));
             setIsLinkVerified(false);
             if (error.response?.status !== 429) {
-                showPostErrorToast("Link verification failed. Please check URL.");
+                showPostErrorToast("Could not check link. Please verify the URL.");
             }
         } finally {
             setVerifyingLink(false);

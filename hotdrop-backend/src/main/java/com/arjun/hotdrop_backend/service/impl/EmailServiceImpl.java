@@ -92,15 +92,15 @@ public class EmailServiceImpl implements EmailService {
     private void dispatchBrevoEmail(String toEmail, String subject, String htmlContent) {
         String apiKey = getResolvedApiKey();
         if (apiKey.isBlank()) {
-            log.error("Brevo API key is missing. Verify brevo.api.key, BREVO_API_KEY, or SMTP_PASS in environment variables.");
-            throw new IllegalStateException("Brevo API Key is missing in environment variables.");
+            log.error("Email API key is missing.");
+            throw new IllegalStateException("Email API key is missing.");
         }
 
         String recipient = (toEmail != null) ? toEmail.trim().toLowerCase() : "";
         String fromName = (senderName != null && !senderName.isBlank()) ? senderName.trim() : "HotDrop Support";
         String fromAddr = (senderEmail != null && !senderEmail.isBlank()) ? senderEmail.trim() : "hotdrop1229@gmail.com";
 
-        log.info("Sending email via Brevo REST API to: {} with subject: '{}'", MaskUtils.maskEmail(recipient), subject);
+        log.info("Sending email to: {} with subject: '{}'", MaskUtils.maskEmail(recipient), subject);
 
         Map<String, Object> payload = Map.of(
                 "sender", Map.of("name", fromName, "email", fromAddr),
@@ -119,15 +119,15 @@ public class EmailServiceImpl implements EmailService {
                     .retrieve()
                     .toBodilessEntity();
 
-            log.info("Successfully sent email via Brevo REST API to: {}", MaskUtils.maskEmail(recipient));
+            log.info("Email sent to: {}", MaskUtils.maskEmail(recipient));
         } catch (RestClientResponseException ex) {
-            log.error("Brevo REST API error (HTTP {}) for recipient {}: {}",
+            log.error("Email service error (status {}) for {}: {}",
                     ex.getStatusCode(), MaskUtils.maskEmail(recipient), ex.getResponseBodyAsString());
-            throw new RuntimeException("Brevo API failed with status " + ex.getStatusCode() + ": " + ex.getResponseBodyAsString(), ex);
+            throw new RuntimeException("Could not send email.", ex);
         } catch (Exception ex) {
-            log.error("Unexpected error sending email via Brevo REST API to {}: {}",
+            log.error("Failed to send email to {}: {}",
                     MaskUtils.maskEmail(recipient), ex.getMessage(), ex);
-            throw new RuntimeException("Failed to send email due to an external service error.", ex);
+            throw new RuntimeException("Could not send email.", ex);
         }
     }
 

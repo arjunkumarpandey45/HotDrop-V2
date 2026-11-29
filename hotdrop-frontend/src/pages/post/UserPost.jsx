@@ -268,7 +268,7 @@ function UserPost({
         
       }
     } catch (error) {
-      console.error("Like error in UserPost, rolling back:", error);
+      console.error("Could not update like, undoing change:", error);
       const rollback = (p) => {
         const pId = p.id || p._id;
         if (String(pId) === String(postId)) {
@@ -301,7 +301,7 @@ function UserPost({
       if (error.response?.status === 401) {
         setShowAuthModal(true);
       } else if (error.response?.status !== 429) {
-        showErrorToast(error.response?.data?.message || "Failed to update like status");
+        showErrorToast(error.response?.data?.message || "Could not update like.");
       }
     }
   };
@@ -316,7 +316,7 @@ function UserPost({
     const isLiked = post.liked ?? (post.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)));
     if (!isLiked) {
       handleLike(post).catch((error) => {
-        console.error("Double tap like error:", error);
+        console.error("Double tap like failed:", error);
       });
     }
 

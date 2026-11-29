@@ -62,6 +62,12 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         }
 
         User user = refreshToken.getUser();
+        if (user.isBanned()) {
+            refreshTokenRepo.delete(refreshToken);
+            refreshTokenRepo.deleteByUser(user);
+            log.warn("Refresh token blocked: user {} is banned.", user.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
         refreshTokenRepo.delete(refreshToken);
 
         return createRefreshToken(user.getHotdropId());

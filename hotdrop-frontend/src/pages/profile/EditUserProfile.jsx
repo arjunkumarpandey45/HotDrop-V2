@@ -221,7 +221,7 @@ function EditUserProfile() {
             setPostsHasMore(!isLast);
           } catch (postsErr) {
             console.warn(
-              `Failed to fetch posts from /posts/get-user-post/${targetUserId}:`,
+              `Could not load user posts:`,
               postsErr
             );
           }
@@ -424,7 +424,7 @@ function EditUserProfile() {
         );
       }
     } catch (err) {
-      console.error("Follow error, rolling back:", err);
+      console.error("Could not update follow, undoing change:", err);
       // Rollback to previous state on failure
       setIsFollowing(prevFollowingState);
       setSearchedUser(prevSearchedUser);

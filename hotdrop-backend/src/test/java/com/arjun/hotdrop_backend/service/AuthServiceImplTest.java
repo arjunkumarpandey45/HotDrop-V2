@@ -613,7 +613,7 @@ class AuthServiceImplTest {
 
             assertThatThrownBy(() -> authService.sendForgotPasswordOtp(request))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Account is restricted.");
+                    .hasMessageContaining("Your account has been banned.");
 
             verifyNoInteractions(otpVerificationRepo);
         }

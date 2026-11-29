@@ -44,7 +44,7 @@ public class RateLimitAspect {
             rateLimitKey = resolveLimitKey(request, actionName);
         } else {
             // When invoked outside HTTP request context (e.g. background/testing), do not silently bypass rate limiting.
-            log.warn("Rate-limited method '{}' invoked without ServletRequestAttributes. Falling back to principal identity.", actionName);
+            log.warn("Rate-limited method '{}' called outside web context. Using user identity.", actionName);
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             String clientIdentifier = (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal()))
                     ? "USER:" + auth.getName()

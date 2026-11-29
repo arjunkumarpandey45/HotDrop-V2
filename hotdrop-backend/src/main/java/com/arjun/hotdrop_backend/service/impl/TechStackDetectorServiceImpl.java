@@ -44,7 +44,7 @@ public class TechStackDetectorServiceImpl implements TechStackDetectorService {
 
         UrlValidationResult validation = urlSecurityValidator.validate(targetUrl);
         if (!validation.isValid()) {
-            log.warn("Tech stack detection blocked for prohibited URL '{}': {}", targetUrl, validation.errorMessage());
+            log.warn("Tech detection blocked for unsafe URL '{}': {}", targetUrl, validation.errorMessage());
             return tags;
         }
 
@@ -53,7 +53,7 @@ public class TechStackDetectorServiceImpl implements TechStackDetectorService {
         try {
             SafeHttpResponse safeResponse = safeOutboundHttpService.fetchHtmlResponse(targetUrl);
             if (safeResponse == null) {
-                log.warn("Could not retrieve HTML for tech stack detection: {}", targetUrl);
+                log.warn("Could not get HTML to check technologies: {}", targetUrl);
                 return tags;
             }
 

@@ -177,7 +177,7 @@ public class UserController {
        var responseBuilder = ResponseEntity.ok();
 
        if (hotdropIdChanged && jwtService != null && refreshTokenService != null && cookieProperties != null) {
-          log.info("Hotdrop ID changed from {} to {}. Generating new session tokens and cookies.",
+          log.info("Hotdrop ID changed from {} to {}. Generating new tokens.",
                   MaskUtils.maskIdentifier(currentHotdropId), MaskUtils.maskIdentifier(newHotdropId));
 
           try {
@@ -203,7 +203,7 @@ public class UserController {
              responseBuilder.header(HttpHeaders.SET_COOKIE, newAccessCookie.toString());
              responseBuilder.header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString());
           } catch (Exception e) {
-             log.error("Failed to re-issue auth cookies after hotdropId change: {}", e.getMessage(), e);
+             log.error("Failed to issue new cookies after ID change: {}", e.getMessage(), e);
           }
        }
 

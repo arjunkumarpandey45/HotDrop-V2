@@ -119,7 +119,7 @@ function SearchPage() {
             ? payload.pageNumber >= payload.totalPages - 1
             : fetchedPosts.length < 10;
       } catch (feedErr) {
-        console.warn("Fallback to /post/getallposts for search...", feedErr?.message);
+        console.warn("Retrying search with general feed...", feedErr?.message);
         const fallbackRes = await API.get(`/post/getallposts?page=${pageNum + 1}&limit=10`);
         const payload = fallbackRes.data?.data || fallbackRes.data;
         const rawList = payload?.posts || (Array.isArray(payload) ? payload : []);
@@ -357,7 +357,7 @@ function SearchPage() {
         
       }
     } catch (err) { 
-      console.error("Like error on SearchPage, rolling back:", err);
+      console.error("Could not update like, undoing change:", err);
       const rollback = (p) => {
         const pId = p.id || p._id;
         if (String(pId) === String(postId)) {

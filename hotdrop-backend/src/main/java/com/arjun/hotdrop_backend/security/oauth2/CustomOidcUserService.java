@@ -34,7 +34,7 @@ public class CustomOidcUserService extends OidcUserService {
         OidcUser oidcUser = super.loadUser(userRequest);
         String registrationId = userRequest.getClientRegistration().getRegistrationId();
 
-        log.info("Loading OIDC user for provider registration: {}", registrationId);
+        log.info("Loading social user for provider: {}", registrationId);
 
         Map<String, Object> attributes = new HashMap<>(oidcUser.getAttributes());
 
@@ -48,7 +48,7 @@ public class CustomOidcUserService extends OidcUserService {
         if (userInfo.getEmail() == null || userInfo.getEmail().isBlank()) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("invalid_email"),
-                    "Email not found from OIDC provider."
+                    "Email not found from social provider."
             );
         }
 
@@ -83,7 +83,7 @@ public class CustomOidcUserService extends OidcUserService {
         if (!isVerified) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_google_email"),
-                    "Your Google email is not verified. Please verify your email with Google."
+                    "Your Google email is not verified. Please verify your email on Google."
             );
         }
     }

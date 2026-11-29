@@ -30,6 +30,11 @@ public class CustomUserDetailsServiceImpl implements CustomUserDetailsService {
                     );
                 });
 
+        if (user.isBanned()) {
+            log.warn("User {} is banned.", user.getHotdropId());
+            throw new org.springframework.security.authentication.LockedException("Your account has been banned.");
+        }
+
         log.info("Loaded user details for: {}", user.getHotdropId());
 
         return org.springframework.security.core.userdetails.User

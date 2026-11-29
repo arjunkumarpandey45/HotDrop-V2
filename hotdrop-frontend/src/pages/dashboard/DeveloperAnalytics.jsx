@@ -390,11 +390,11 @@ MONITORING STATUS:
     try {
       await navigator.clipboard.writeText(summaryText);
       setCopiedSummary(true);
-      toast.success("Developer summary copied to clipboard!");
+      toast.success("Summary copied to clipboard!");
       setTimeout(() => setCopiedSummary(false), 2500);
     } catch (err) {
-      console.error("Failed to copy developer summary:", err);
-      toast.error("Failed to copy developer summary");
+      console.error("Could not copy summary:", err);
+      toast.error("Could not copy summary.");
     }
   };
 
