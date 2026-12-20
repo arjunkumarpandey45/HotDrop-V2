@@ -1,315 +1,631 @@
-# HotDrop V2
+<div align="center">
 
-HotDrop V2 is a full-stack developer social platform where users can share project drops, discover other builders, follow profiles, and track project link health.
+# 🔥 HotDrop V2
 
-## Project Overview
+### Showcase Live Software. Not Just Repositories.
 
-This repository contains two applications:
+A full-stack developer platform where builders publish live deployed projects, automatically verify that their links work, detect tech stacks, connect with other developers, and track project uptime in real time.
 
-- **`hotdrop-frontend`**: React + Vite client
-- **`hotdrop-backend`**: Spring Boot API with PostgreSQL, Redis, WebSocket notifications, and scheduled link tracking
+![Java](https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-Cache%20%26%20Rate%20Limit-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-Core capabilities include:
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Visit%20HotDrop%20V2-FF6B00?style=for-the-badge&logo=vercel&logoColor=white)](https://hot-drop-v2-eight.vercel.app/)
 
-- User signup/login/logout, email verification, and password reset via OTP
-- JWT-based auth using secure cookies and refresh-token rotation
-- Public feed with pagination, search, likes, comments, and sharing
-- User profiles, follow/follower system, and user suggestions
-- Real-time + polled notifications using STOMP/SockJS
-- Developer analytics dashboard
-- Project link verification + periodic uptime checks with notifications/email alerts
-- Observability with Actuator + Prometheus (+ optional Grafana via Docker Compose)
+[Live Demo](https://hot-drop-v2-eight.vercel.app/) • [Explore Features](#-key-features) • [Architecture](#-system-architecture) • [API Overview](#-api-overview) • [Setup Guide](#-installation-and-setup-guide) • [Author](#-author)
 
-## Tech Stack
+</div>
 
-### Frontend
+---
 
-- React 19
-- Vite 8
-- React Router
-- Zustand
-- Axios
-- Tailwind CSS 4
-- STOMP + SockJS for live notifications
+## 📖 Introduction
 
-### Backend
+**HotDrop V2** is a full-stack web app built for developers who want to share **working, live web applications** instead of only posting code links or screenshots.
 
-- Java 21
-- Spring Boot 3.5
-- Spring Security, Spring Data JPA, Spring WebSocket, Spring Mail
-- PostgreSQL + Flyway migrations
-- Redis (cache + token blacklist/rate limit support)
-- Bucket4j (rate limiting)
-- JWT (jjwt)
-- Cloudinary (image uploads)
-- Micrometer + Prometheus
+When a developer submits a project:
+1. HotDrop safely checks if the live URL actually responds.
+2. It saves a short-lived verification flag in Redis (valid for 10 minutes) and requires it before publishing.
+3. After the post is saved, a background worker detects the technologies used on the site (like React, Spring Boot, Vercel, or Tailwind CSS).
+4. Every 10 minutes, a scheduler re-checks active project links and notifies the owner if a project goes down or comes back online.
 
-## Repository Structure
+The repository is a monorepo with two main apps:
+- **`hotdrop-frontend`** — React + Vite web client
+- **`hotdrop-backend`** — Spring Boot REST & WebSocket API
+
+---
+
+## 💡 Why This Project Was Built
+
+- **GitHub** is great for hosting source code, pull requests, and version history.
+- **LinkedIn** is great for career updates and professional networking.
+- **HotDrop V2** focuses on the **live app layer** — helping developers and recruiters quickly see working software, check if a demo link is still online, see what tech stack powers it, and share one clean link or QR code.
+
+Building this gave me hands-on experience implementing production-style backend engineering patterns:
+- Stateless JWT auth with HttpOnly cookies and refresh-token rotation
+- OAuth2 social login (Google & GitHub) with safe account linking
+- Connection-layer **SSRF protection** (including DNS rebinding defense)
+- Distributed caching and rate limiting with Redis
+- Real-time notifications via WebSocket (STOMP + SockJS)
+- Observability with Spring Actuator, Prometheus, and Grafana
+
+---
+
+## ✨ Key Features
+
+| Feature | What It Does |
+| :--- | :--- |
+| **🚀 Project Drops** | Upload multiple screenshots (stored on Cloudinary), add title, description, tags, and a live URL. Failed uploads are cleaned up automatically. |
+| **✅ Required Link Verification** | Before creating a post, HotDrop checks that the live URL responds and stores a **single-use, user-scoped Redis token** (`verified_link:<user>:<url>`, 10-minute TTL). |
+| **🔍 Auto Tech-Stack Detection** | After a post is published, an async worker fetches the site safely and uses **Jsoup** to detect 50+ technologies and hosts (see list below). |
+| **📡 Uptime Tracking & Alerts** | A background scheduler checks active project URLs every **10 minutes**. If a site goes down or comes back up, the owner gets both an **in-app notification** and an **email alert**. |
+| **📰 Public Feed & Search** | Browse a paginated feed with sorting (`createdAt`, `likeCount`, `commentCount`, `title`), keyword search, likes, soft-deletable comments, and shareable slugs. |
+| **📲 Share Links & QR Codes** | Every post gets a unique share URL (`/posts/share/:slug`) and a downloadable/scannable **QR code** (`qrcode.react`) — handy for resumes and portfolios. |
+| **👤 Profiles & Social Graph** | Claim a unique `@hotdropId`, update bio/links/avatar (with image cropping), follow or unfollow builders, and search users with top-5 suggestions. |
+| **🔔 Live Notifications** | Real-time notifications pushed over **STOMP/SockJS** WebSockets (with a 30-second polling fallback) for likes, comments, follows, and link status changes. Supports mark-read, mark-all-read, dismiss, and dismiss-all. |
+| **📊 Developer Analytics Dashboard** | Shows total drops, live vs. dead drops, overall link health percentage, total likes, total comments, and top detected tech stacks. |
+| **🔐 Dual Auth (Email + OAuth2)** | Sign up with email verification, log in with password or **Google / GitHub**, reset passwords via OTP, link/unlink social accounts, and set or change passwords. |
+| **🛡️ SSRF Defense-in-Depth** | Blocks private IPs, localhost, cloud metadata endpoints, bad redirects, huge responses, and DNS rebinding attacks whenever HotDrop visits a user URL. |
+| **⚡ Caching & Rate Limiting** | Redis caches hot queries (feed, posts, comments, profiles, search) and powers Bucket4j per-user / per-IP rate limiting. |
+| **📧 Contact Page** | Frontend contact form powered by **EmailJS**. |
+| **📈 Monitoring & API Docs** | Swagger UI (`/swagger-ui.html`), Actuator health checks, and Prometheus metrics with optional Grafana dashboards via Docker Compose. |
+
+<details>
+<summary><b>Technologies detected automatically by <code>TechStackDetectorServiceImpl</code></b></summary>
+
+- **Core:** HTML, CSS, JavaScript, TypeScript, WebAssembly
+- **Hosting / CDN:** Vercel, Netlify, Render, Railway, Fly.io, Cloudflare, AWS CloudFront, GitHub Pages
+- **Frontend:** React, Next.js, Remix, Gatsby, Vue.js, Nuxt.js, Svelte, SvelteKit, Angular, Astro, SolidJS, Vite, Webpack
+- **UI Libraries:** Tailwind CSS, Bootstrap, Material UI, Chakra UI, Ant Design, Lucide
+- **Backend / Languages:** Java, Spring Boot, Quarkus, Python, Django, FastAPI, Flask, Node.js, Express, Bun, Deno, PHP, Laravel, Ruby, Ruby on Rails, .NET, C#, Go, Rust, C++, Wt (C++)
+- **BaaS / APIs:** Supabase, Firebase, Appwrite, GraphQL
+
+</details>
+
+---
+
+## 🛠️ Tech Stack
+
+### Backend (`hotdrop-backend`)
+![Java 21](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Boot 3.5.16](https://img.shields.io/badge/Spring%20Boot-3.5.16-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring%20Security-JWT%20%2B%20OAuth2-6DB33F?style=flat-square&logo=springsecurity&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-JPA%20%2B%20Flyway-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-Lettuce-DC382D?style=flat-square&logo=redis&logoColor=white)
+![Bucket4j](https://img.shields.io/badge/Bucket4j-8.10.1-blue?style=flat-square)
+![Cloudinary](https://img.shields.io/badge/Cloudinary-Images-3448C5?style=flat-square&logo=cloudinary&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-Micrometer-E6522C?style=flat-square&logo=prometheus&logoColor=white)
+
+- **Core:** Java 21, Spring Boot 3.5.16, Spring Web, Spring Validation, Spring AOP
+- **Security & Auth:** Spring Security, OAuth2 Client (Google & GitHub), JJWT 0.12.7, BCrypt
+- **Database:** PostgreSQL, Spring Data JPA (Hibernate `ddl-auto: validate`), Flyway (17 SQL migrations)
+- **Caching & Rate Limiting:** Redis (Spring Cache + `RedisTemplate`), Bucket4j 8.10.1 (`bucket4j-redis`)
+- **Real-time & Async:** Spring WebSocket (STOMP + SockJS), `@Async` thread pool
+- **Outbound HTTP & Parsing:** Apache HttpComponents 5 (custom IP-pinning client), Jsoup 1.17.2
+- **Media & Email:** Cloudinary (`cloudinary-http5` 2.0.0), Brevo HTTP API via `RestClient`
+- **Utilities & Docs:** Slugify 3.0.7, ModelMapper 3.2.4, Lombok, Springdoc OpenAPI / Swagger UI 2.8.9, `spring-dotenv` 4.0.0
+- **Observability:** Spring Boot Actuator, Micrometer Prometheus Registry
+
+### Frontend (`hotdrop-frontend`)
+![React 19](https://img.shields.io/badge/React-19.2-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Vite 8](https://img.shields.io/badge/Vite-8.1-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Zustand](https://img.shields.io/badge/Zustand-5-443E38?style=flat-square)
+![Axios](https://img.shields.io/badge/Axios-1.18-5A29E4?style=flat-square&logo=axios&logoColor=white)
+
+- **UI & Routing:** React 19, Vite 8, React Router DOM 7, Tailwind CSS 4, Framer Motion, Lucide React, React Icons
+- **State & Networking:** Zustand 5, Axios (with automatic 401 refresh interceptor & rate-limit/banned handling), `@stomp/stompjs` + `sockjs-client`
+- **Extras:** `qrcode.react`, `react-share`, `react-markdown`, `canvas-confetti`, `date-fns`, `react-toastify` / `react-hot-toast`, `@emailjs/browser`
+
+### DevOps & Monitoring
+- Docker (multi-stage build, Java 21 JRE, non-root user)
+- Docker Compose (Redis, Prometheus, Grafana)
+- Vercel (`vercel.json` SPA routing rewrite for frontend)
+
+---
+
+## 🏗️ System Architecture
+
+```mermaid
+flowchart LR
+    User["Developer Browser"] --> FE["React + Vite Frontend\n(hotdrop-frontend)"]
+    FE -->|"REST API + HttpOnly Cookies"| API["Spring Boot API\n(hotdrop-backend)"]
+    FE <-->|"STOMP / SockJS (/ws)"| WS["WebSocket Broker"]
+
+    subgraph Backend["Spring Boot Backend"]
+        API --> Sec["Security Filter Chain\n(JWT + OAuth2)"]
+        Sec --> RL["Bucket4j Rate Limiter\n(AOP Aspect)"]
+        RL --> Svc["Service Layer\n(Auth, Post, User, Notif, Dashboard)"]
+        Svc --> Async["Async Workers\n(Tech Detection)"]
+        Sched["Schedulers (every 10m)\n(Link Tracker & Token Cleanup)"] --> SafeHTTP["SSRF-Hardened HTTP Client\n(DNS & IP Pinning)"]
+        Async --> SafeHTTP
+        Svc --> SafeHTTP
+        Svc --> WS
+    end
+
+    Svc --> PG[("PostgreSQL\n(Flyway V1–V17)")]
+    Svc --> Redis[("Redis\n(Cache, Blacklist, Link Proof, Rate Limits)")]
+    RL --> Redis
+    Svc --> Cloud["Cloudinary\n(Images)"]
+    Svc --> Brevo["Brevo Email API\n(Verify, OTP, Alerts)"]
+    SafeHTTP --> Web["Live Project URLs"]
+    Prom["Prometheus"] -->|"Scrape /actuator/prometheus"| API
+    Graf["Grafana"] --> Prom
+```
+
+---
+
+## 📁 Project Folder Structure
 
 ```text
 HotDrop-V2/
 ├── README.md
-├── hotdrop-frontend/
-│   ├── src/
-│   ├── package.json
-│   └── env.example
-└── hotdrop-backend/
-    ├── src/main/java/com/arjun/hotdrop_backend/
-    ├── src/main/resources/application.yaml
-    ├── src/main/resources/db/migration/
-    ├── .env.example
-    ├── docker-compose.yml
-    └── monitoring/prometheus.yml
+├── hotdrop-backend/
+│   ├── Dockerfile                    # Multi-stage Java 21 container build
+│   ├── docker-compose.yml            # Local Redis, Prometheus, and Grafana stack
+│   ├── .env.example                  # Backend environment variable template
+│   ├── pom.xml                       # Maven dependencies and build plugins
+│   ├── monitoring/
+│   │   └── prometheus.yml            # Prometheus scrape configuration
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/arjun/hotdrop_backend/
+│       │   │   ├── annotation/       # @RateLimited annotation
+│       │   │   ├── aspect/           # RateLimitAspect (Bucket4j enforcement)
+│       │   │   ├── config/           # Security, Redis, Bucket4j, WebSocket, OpenAPI, Async, Cloudinary
+│       │   │   ├── controller/       # REST controllers (Auth, OAuth2, Post, User, Notification, Dashboard, Root)
+│       │   │   ├── dto/              # Request and response DTOs
+│       │   │   ├── entity/           # JPA entities (12 tables)
+│       │   │   ├── enums/            # AuthProvider, NotificationType, RoleType
+│       │   │   ├── error/            # GlobalExceptionHandler & custom exceptions
+│       │   │   ├── filter/           # JwtAuthenticationFilter
+│       │   │   ├── mapper/           # Entity-to-DTO mappers
+│       │   │   ├── repository/       # Spring Data JPA repositories
+│       │   │   ├── scheduler/        # LinkTrackingScheduler & TokenCleanupScheduler
+│       │   │   ├── security/
+│       │   │   │   ├── oauth2/       # Google/GitHub OAuth2 & account-linking logic
+│       │   │   │   └── ssrf/         # URL validator, IP classifier, IP-pinned HTTP client
+│       │   │   ├── service/          # Service interfaces & implementations
+│       │   │   └── utils/            # Cookie, Mask, Redis eviction, Slugify, UserAgent helpers
+│       │   └── resources/
+│       │       ├── application.yaml  # Spring Boot configuration
+│       │       └── db/migration/     # Flyway migrations (V1 to V17)
+│       └── test/                     # JUnit 5 & Mockito unit/integration tests
+└── hotdrop-frontend/
+    ├── env.example                   # Frontend environment variable template
+    ├── package.json                  # npm dependencies and scripts
+    ├── vercel.json                   # SPA rewrite rule for Vercel
+    ├── vite.config.js                # Vite configuration
+    └── src/
+        ├── api/Api.js                # Axios client with auto token-refresh interceptor
+        ├── components/               # Layout, post cards, modals, notifications, common UI
+        ├── constants/                # Topic filters & static constants
+        ├── hooks/                    # usePaginatedFetch
+        ├── pages/                    # Feed, CreatePost, Search, Profile, Analytics, Settings, Auth, About, Contact
+        ├── store/                    # Zustand stores (auth, feed, notifications)
+        ├── toast/                    # Toast notification helpers
+        └── utils/                    # Date formatting & first-visit helpers
 ```
 
-## Setup Instructions
+---
 
-### 1) Clone repository
+## ⚙️ How the Application Works
 
+### 1. Publishing a Verified Project Drop
+```mermaid
+sequenceDiagram
+    actor Dev as Developer
+    participant FE as React Frontend
+    participant API as PostController / PostServiceImpl
+    participant Safe as SSRF-Safe HTTP Client
+    participant R as Redis
+    participant C as Cloudinary
+    participant DB as PostgreSQL
+    participant Async as PostAsyncServiceImpl
+
+    Dev->>FE: Enter project URL and click Verify
+    FE->>API: POST /posts/verify-link
+    API->>Safe: Validate URL & send HEAD (fallback GET)
+    Safe-->>API: Live (HTTP 2xx)
+    API->>R: SET verified_link:user:url = "LIVE" (TTL 10m)
+    API-->>FE: Live status + preview detected tags
+
+    Dev->>FE: Fill details, add images, submit
+    FE->>API: POST /posts/create (multipart/form-data)
+    API->>R: Check verified_link:user:url exists
+    API->>C: Upload images (auto-cleanup on failure)
+    API->>DB: Save Post & PostImage rows
+    Note over API,R: Inside afterCommit()
+    API->>R: DELETE verified_link key (single-use)
+    API->>Async: Detect full tech stack & update tags
+    API-->>FE: 201 Created
+```
+
+### 2. Real-Time Notifications & Uptime Checks
+- When someone **likes**, **comments**, or **follows**, `NotificationServiceImpl` saves the notification in PostgreSQL and sends it immediately over STOMP to `/user/{hotdropId}/queue/notifications`.
+- On the frontend, `useNotificationStore` listens on `/ws` via SockJS and also polls every 30 seconds as a fallback.
+- `LinkTrackingScheduler` runs every **10 minutes** (`fixedDelay = 600000`), checks unique active project URLs in batches of 5 (with a 3-second pause between batches), and sends both an **in-app notification** and a **Brevo email alert** when a project changes from live to dead (or recovers).
+- `TokenCleanupScheduler` also runs every **10 minutes** to delete expired refresh tokens from PostgreSQL.
+
+### 3. Frontend Routing Highlights
+First-time visitors are redirected to `/why-hotdrop` before seeing the feed. Key pages include:
+- `/` and `/feed` — Global project feed
+- `/search` — Search posts & developers
+- `/analytics` (or `/developer/dashboard`) — Developer health metrics
+- `/profile/me` and `/user/userprofile/:hotdropId` — Profiles
+- `/posts/share/:postId` and `/posts/:postId` — Public share pages
+- `/settings` — Password & connected OAuth2 accounts
+- `/login`, `/signup`, `/oauth2/redirect`, `/forgot-password`, `/auth/verify-email` — Auth pages
+- `/why-hotdrop` and `/contact` — Product overview, FAQ, and contact form
+
+---
+
+## 🔐 Authentication and Security Overview
+
+### Stateless Cookie-Based Auth
+- Login issues a short-lived **JWT access token** (15-minute cookie max-age) and a **refresh token** (30-day cookie max-age), both stored in **HttpOnly cookies** (`accessToken`, `refreshToken`).
+- `JwtAuthenticationFilter` reads the JWT from cookies, checks if it is blacklisted in Redis, and blocks banned users immediately with `403 Forbidden`.
+- Calling `POST /auth/refresh` **rotates** the refresh token (old token is replaced) so each refresh token is single-use. The frontend Axios interceptor handles `401` responses and retries queued requests automatically.
+- On `POST /auth/logout`, the access token is added to a **Redis blacklist** with a dynamic TTL matching its remaining lifetime, the refresh token is removed, and cookies are cleared.
+- Global `isLoggedIn` state was removed in migration `V14` to support true multi-device sessions.
+
+### OAuth2 Login & Safe Account Linking (Google & GitHub)
+- After Google/GitHub login succeeds, the backend does **not** put JWTs in the redirect URL. Instead, it creates a **one-time Redis exchange code** (60-second TTL) and redirects to `/oauth2/redirect?code=...`.
+- The frontend exchanges that code via `POST /auth/oauth2/exchange` to receive HttpOnly cookies.
+- If an OAuth email matches an existing password account, the user must confirm ownership with their password via `POST /auth/oauth2/link` (using a 5-minute link token) before accounts are linked.
+- Account settings let users set/change passwords and link or unlink providers.
+
+### Rate Limiting
+- Endpoints annotated with `@RateLimited` are protected by **RateLimitAspect** using **Bucket4j + Redis**.
+- Limits are scoped by logged-in username (`USER:<hotdropId>`) or client IP (`IP:<addr>`). Exceeded requests return HTTP `429 Too Many Requests`, which triggers a toast message on the frontend.
+
+### SSRF Protection & Outbound HTTP Safety
+Whenever HotDrop visits a user-submitted URL (verification, tech detection, async worker, or 10-minute uptime tracker), it uses a layered defense:
+1. **`UrlSecurityValidator` & `IpAddressClassifier`:** Allows only `http`/`https`; blocks embedded credentials (`user:pass@`), local/internal hostnames & TLDs (`.local`, `.internal`, `localhost`, `metadata.google.internal`, etc.), alternate IP encodings, and private/loopback/link-local/cloud-metadata IPv4 & IPv6 ranges.
+2. **`SafeDnsHttpClient` & `HardenedHttpClientConnectionOperator`:** Uses Apache HttpComponents 5 with thread-local **IP pinning** (`ConnectionPinningContext`). Right before opening the socket, it re-checks that the target IP is allowed and matches the pre-validated IP — stopping **DNS rebinding (TOCTOU)** attacks. Standard TLS certificate and hostname checks stay enabled.
+3. **`SafeOutboundHttpServiceImpl`:** Disables automatic redirects and validates every redirect hop manually (max 5 hops, detects loops). Caps HTML body reads (`2 MB`, `100 KB` for probes), bounds redirect draining (`8 KB`), and enforces total deadlines (`15s` overall, `2.5s` for probes).
+
+#### `app.ssrf` Configuration Defaults (`application.yaml`)
+| Property | Default | Purpose |
+| :--- | :--- | :--- |
+| `app.ssrf.connect-timeout` | `5s` | Socket connect timeout |
+| `app.ssrf.request-timeout` | `10s` | Per-hop request timeout |
+| `app.ssrf.probe-timeout` | `1500ms` | Per-hop 404 tech-probe timeout |
+| `app.ssrf.overall-deadline` | `15s` | Total deadline across all redirect hops |
+| `app.ssrf.probe-overall-deadline` | `2500ms` | Total deadline for probe requests |
+| `app.ssrf.max-redirects` | `5` | Maximum manual redirect hops |
+| `app.ssrf.max-html-body-bytes` | `2097152` (2 MB) | Max HTML response size |
+| `app.ssrf.max-probe-body-bytes` | `102400` (100 KB) | Max probe response size |
+| `app.ssrf.max-drain-bytes` | `8192` (8 KB) | Max bytes drained on redirects |
+
+---
+
+## 🗄️ Database Design and Relationships
+
+PostgreSQL schema is managed by **Flyway** (`V1` through `V17`) with Hibernate set to `ddl-auto: validate`. Key performance indexes include a GIN index on `posts.tags`, a partial index on unread notifications, and composite index `(is_link_dead, last_checked)` for the link tracker.
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : has
+    roles ||--o{ user_roles : assigned_to
+    users ||--o{ user_oauth_accounts : links
+    users ||--o{ refresh_tokens : owns
+    users ||--o{ posts : creates
+    posts ||--o{ post_images : contains
+    users ||--o{ post_likes : gives
+    posts ||--o{ post_likes : receives
+    users ||--o{ comments : writes
+    posts ||--o{ comments : has
+    users ||--o{ follows : follower
+    users ||--o{ follows : following
+    users ||--o{ notifications : receives
+    users ||--o{ notifications : sends
+    users ||--o{ user_image_history : archives
+
+    users {
+        uuid id PK
+        varchar hotdrop_id UK
+        varchar email UK
+        varchar password "nullable for OAuth-only"
+        boolean banned
+        boolean email_verified
+        varchar auth_provider
+    }
+    posts {
+        uuid id PK
+        varchar title
+        text description
+        varchar project_url
+        varchar share_url UK
+        boolean is_link_dead
+        timestamp last_checked
+        varchar_array tags "GIN indexed"
+        uuid user_id FK
+    }
+    comments {
+        uuid id PK
+        text text
+        boolean deleted "soft delete"
+        uuid user_id FK
+        uuid post_id FK
+    }
+    notifications {
+        uuid id PK
+        varchar type "LIKE/COMMENT/FOLLOW/PROJECT_DEAD/PROJECT_LIVE"
+        boolean is_read
+        boolean dismissed
+        uuid reference_id
+        uuid recipient_id FK
+        uuid sender_id FK
+    }
+    otp_verifications {
+        uuid id PK
+        varchar email UK
+        varchar otp_hash
+        timestamp expiry_date
+    }
+```
+
+> **Note:** `otp_verifications` is a standalone table keyed by unique `email` (no foreign key to `users`). All other user-owned tables use `ON DELETE CASCADE`.
+
+---
+
+## 🌐 API Overview
+
+Interactive documentation is available at **`/swagger-ui.html`** (OpenAPI JSON at `/v3/api-docs`).
+
+### Health & System
+| Method | Endpoint | Auth | Notes |
+| :--- | :--- | :--- | :--- |
+| `GET` / `HEAD` | `/` | Public | Service status & version (`HotDrop API`, `2.0`) |
+| `GET` / `HEAD` | `/health` | Public | Simple uptime check |
+| `GET` | `/actuator/health`, `/actuator/metrics`, `/actuator/prometheus` | Public | Observability endpoints |
+
+### Authentication & OAuth2
+| Method | Endpoint | Auth | Rate Limit | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/auth/signup` | Public | 5 / 5m | Register new user |
+| `GET` | `/auth/verify-email?token=...` | Public | 3 / 1m | Verify email address |
+| `POST` | `/auth/resend-email` | Public | 2 / 5m | Resend verification email |
+| `POST` | `/auth/login` | Public | 10 / 1m | Login; sets HttpOnly cookies |
+| `POST` | `/auth/refresh` | Cookie | 20 / 1m | Rotate refresh token |
+| `POST` | `/auth/forgot-password` | Public | 3 / 5m | Send password-reset OTP |
+| `POST` | `/auth/verify-otp` | Public | 4 / 1m | Reset password with OTP |
+| `POST` | `/auth/logout` | Cookie | — | Blacklist JWT, clear cookies |
+| `POST` | `/auth/set-password` | Auth | 5 / 1m | Add password to OAuth account |
+| `POST` | `/auth/change-password` | Auth | 5 / 1m | Change existing password |
+| `GET` | `/oauth2/authorization/{provider}` | Public | — | Start `google` or `github` OAuth2 |
+| `POST` | `/auth/oauth2/exchange` | Public | 10 / 1m | Exchange 60s code for cookies |
+| `POST` | `/auth/oauth2/link` | Public | 5 / 1m | Link OAuth using password proof |
+| `GET` | `/users/oauth2/accounts` | Auth | — | List linked OAuth accounts |
+| `DELETE` | `/users/oauth2/unlink/{provider}` | Auth | — | Disconnect a provider |
+
+### Posts & Feed
+| Method | Endpoint | Auth | Rate Limit | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/posts/verify-link` | Auth | 10 / 1m | Check live URL & store 10m Redis proof |
+| `POST` | `/posts/create` | Auth | 3 / 1m | Create post (requires verified URL + images) |
+| `DELETE` | `/posts/delete-post/{postId}` | Auth | — | Delete own post (archives images) |
+| `GET` | `/posts/feed` | Public | 60 / 1m | Paginated feed (`page`, `size`, `sortBy`, `direction`, `search`) |
+| `GET` | `/posts/get-post-by-postId/{postId}` | Public | — | Get single post by UUID |
+| `GET` | `/posts/share-post/{shareUrl}` | Public | — | Get post by share slug or UUID |
+| `GET` | `/posts/get-user-post/{userId}` | Public | — | Get a user's paginated posts |
+| `POST` | `/posts/like-post/{postId}` | Auth | 30 / 1m | Toggle like |
+| `GET` | `/posts/{postId}/get-who-likes-post` | Public | — | Users who liked a post |
+| `POST` | `/posts/comment-to-post/{postId}` | Auth | 10 / 1m | Add comment |
+| `GET` | `/posts/get-comment-by-post-id/{postId}` | Public | — | Paginated comments |
+| `DELETE` | `/posts/delete-comment/{commentId}` | Auth | — | Soft-delete comment (owner or post owner) |
+| `POST` | `/posts/test-tracker` | Auth | — | Manually trigger the link tracker |
+
+### Users, Notifications & Analytics
+| Method | Endpoint | Auth | Rate Limit | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/users/me` | Auth | — | Current logged-in user |
+| `GET` | `/users/search/{hotdropId}` | Public | 30 / 1m | Fetch user profile by handle |
+| `GET` | `/users/suggestions/{query}` | Public | 45 / 1m | Top-5 user suggestions |
+| `PUT` | `/users/update-profile` | Auth | 5 / 1m | Update own profile (multipart) |
+| `PUT` | `/users/update-profile/{userIdFromParams}` | Auth | 5 / 1m | Update profile (must match caller) |
+| `POST` | `/users/follow` | Auth | 20 / 1m | Toggle follow / unfollow |
+| `GET` | `/users/{userId}/get-all-followers` | Public | — | Paginated followers |
+| `GET` | `/users/{userId}/get-all-following` | Public | — | Paginated following |
+| `GET` | `/notifications` | Auth | — | Paginated active notifications |
+| `GET` | `/notifications/unread-count` | Auth | — | Unread notification count |
+| `PUT` | `/notifications/{id}/read` | Auth | — | Mark one notification read |
+| `PUT` | `/notifications/mark-all-read` | Auth | — | Mark all notifications read |
+| `PUT` | `/notifications/{id}/dismiss` | Auth | — | Dismiss one notification |
+| `PUT` | `/notifications/dismiss-all` | Auth | — | Dismiss all notifications |
+| `GET` | `/api/v1/developer/dashboard/stats` | Auth | 15 / 1m | Portfolio health & engagement stats |
+
+> **Current Status Note:** `SecurityConfig` reserves `/admin/**` for users with `ROLE_ADMIN`, and the `ADMIN` role is seeded in Flyway `V3`, but no `/admin` controller endpoints are implemented yet.
+
+---
+
+## 📦 Installation and Setup Guide
+
+### Prerequisites
+- **Java 21** (JDK)
+- **PostgreSQL** (running locally or hosted)
+- **Redis** (standalone — you can run it via Docker Compose below)
+- **Node.js** (LTS) & **npm**
+- **Docker** *(optional, for Redis / Prometheus / Grafana or containerized backend)*
+
+### 1. Clone the repository
 ```bash
 git clone https://github.com/arjunkumarpandey45/HotDrop-V2.git
 cd HotDrop-V2
 ```
 
-### 2) Backend Setup (`hotdrop-backend`)
+### 2. Copy the environment templates
+Notice that the backend template has a leading dot (`.env.example`) while the frontend template does not (`env.example`):
 
-### Prerequisites
+```bash
+cp hotdrop-backend/.env.example hotdrop-backend/.env
+cp hotdrop-frontend/env.example hotdrop-frontend/.env
+```
 
-- Java 21
-- PostgreSQL
-- Redis
+---
 
-### Environment variables
+## 🔑 Environment Variables
 
-Copy and fill backend env values:
+### Backend (`hotdrop-backend/.env`)
+```env
+# Database (PostgreSQL)
+POSTGRES_SQL_URI=jdbc:postgresql://localhost:5432/hotdrop
+POSTGRES_SQL_USER=your_db_user
+POSTGRES_SQL_PASS=your_db_password
 
+# Redis (use REDIS_URL or REDIS_HOST + REDIS_PORT)
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_URL=redis://localhost:6379
+REDIS_EXPIRY_TIME=10m
+# Optional: REDIS_SSL_ENABLED=false
+
+# JWT & Token Expirations (milliseconds)
+SECRET_KEY=your_long_random_jwt_secret
+JWT_EXPIRY=900000
+EMAIL_TOKEN_EXPIRY=86400000
+REFRESH_TOKEN_EXPIRATION=2592000000
+
+# Frontend URL (CORS & OAuth2 redirect; comma-separated origins supported)
+FRONTEND_URL=http://localhost:5173
+# Optional cookie overrides for production HTTPS cross-site setups:
+# COOKIE_SECURE=false
+# COOKIE_SAME_SITE=Lax
+
+# Cloudinary Image Uploads
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+ONE_IMAGE_SIZE=5MB
+TOTAL_IMAGE_SIZE=20MB
+
+# Email Delivery (Brevo API + SMTP settings)
+BREVO_API_KEY=your_brevo_api_key
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your_sender@example.com
+SMTP_PASS=your_smtp_password
+MAIL_USERNAME=your_sender@example.com
+MAIL_PASSWORD=your_mail_password
+
+# OAuth2 (optional unless testing social login)
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GITHUB_CLIENT_ID=your_github_client_id
+GITHUB_CLIENT_SECRET=your_github_client_secret
+
+# Grafana (used by docker-compose.yml)
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=your_strong_grafana_password
+```
+
+### Frontend (`hotdrop-frontend/.env`)
+```env
+VITE_BACKEND_URL=http://localhost:8080
+VITE_FRONTEND_URL=http://localhost:5173
+VITE_EMAILJS_PUBLIC_KEY=your_emailjs_public_key
+VITE_EMAILJS_SERVICE_ID=your_emailjs_service_id
+VITE_EMAILJS_TEMPLATE_ID=your_emailjs_template_id
+```
+
+---
+
+## ▶️ How to Run the Project Locally
+
+### 1. Start Redis (and optional Prometheus & Grafana)
+From `hotdrop-backend`:
 ```bash
 cd hotdrop-backend
-cp .env.example .env
+docker compose up -d
 ```
+This starts:
+- **Redis** on `localhost:6379`
+- **Prometheus** on `http://localhost:9090` (scrapes `host.docker.internal:8080/actuator/prometheus`)
+- **Grafana** on `http://localhost:3000`
 
-Expected variables from `.env.example`:
-
-- `POSTGRES_SQL_URI`
-- `POSTGRES_SQL_USER`
-- `POSTGRES_SQL_PASS`
-- `REDIS_HOST`
-- `REDIS_PORT`
-- `REDIS_EXPIRY_TIME`
-- `SECRET_KEY`
-- `JWT_EXPIRY`
-- `EMAIL_TOKEN_EXPIRY`
-- `REFRESH_TOKEN_EXPIRATION`
-- `FRONTEND_URL`
-- `CLOUDINARY_CLOUD_NAME`
-- `CLOUDINARY_API_KEY`
-- `CLOUDINARY_API_SECRET`
-- `ONE_IMAGE_SIZE`
-- `TOTAL_IMAGE_SIZE`
-- `SMTP_HOST`
-- `SMTP_PORT`
-- `SMTP_USER`
-- `SMTP_PASS`
-- `MAIL_USERNAME`
-- `MAIL_PASSWORD`
-- `BREVO_API_KEY`
-- `GRAFANA_ADMIN_USER`
-- `GRAFANA_ADMIN_PASSWORD`
-
-### Run backend
-
+### 2. Start the Backend API
+From `hotdrop-backend`:
 ```bash
+# macOS / Linux
 ./mvnw spring-boot:run
+
+# Windows
+.\mvnw.cmd spring-boot:run
 ```
+- API runs at **`http://localhost:8080`**
+- Swagger UI at **`http://localhost:8080/swagger-ui.html`**
+- Health check at **`http://localhost:8080/health`** or **`http://localhost:8080/actuator/health`**
 
-The backend runs on **`http://localhost:8080`** by default.
+Flyway automatically runs migrations `V1`–`V17` on startup.
 
-### Backend useful endpoints
-
-- Health: `GET /actuator/health`
-- Prometheus metrics: `GET /actuator/prometheus`
-- Swagger UI: `GET /swagger-ui.html`
-
-### 3) Frontend Setup (`hotdrop-frontend`)
-
-### Prerequisites
-
-- Node.js (LTS recommended)
-- npm
-
-### Environment variables
-
+### 3. Start the Frontend Client
+In a new terminal, from `hotdrop-frontend`:
 ```bash
-cd ../hotdrop-frontend
-cp env.example .env
-```
-
-Set:
-
-- `VITE_BACKEND_URL` (example: `http://localhost:8080`)
-- `VITE_FRONTEND_URL`
-- `VITE_EMAILJS_PUBLIC_KEY`
-- `VITE_EMAILJS_SERVICE_ID`
-- `VITE_EMAILJS_TEMPLATE_ID`
-
-### Run frontend
-
-```bash
+cd hotdrop-frontend
 npm install
 npm run dev
 ```
+- Frontend runs at **`http://localhost:5173`**
 
-Frontend default dev server is **`http://localhost:5173`**.
+### Useful Scripts
 
-## Scripts
+**Backend (`hotdrop-backend`)**
+| Command | Purpose |
+| :--- | :--- |
+| `./mvnw spring-boot:run` | Run backend locally |
+| `./mvnw test` | Run unit & integration tests |
+| `./mvnw clean package` | Build executable JAR |
+| `./mvnw test -Dtest="IpAddressClassifierTest,DnsRebindingRegressionTest,SafeOutboundHttpLimitsTest,SafeOutboundHttpServiceTest,SafeOutboundHttpServiceImplWiringTest,UrlSecurityValidatorTest,SsrfIntegrationTest"` | Run SSRF security regression suite |
 
-### Frontend scripts
+**Frontend (`hotdrop-frontend`)**
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Vite dev server |
+| `npm run build` | Build production bundle (`dist/`) |
+| `npm run preview` | Preview production build |
+| `npm run lint` | Run ESLint |
 
-From `hotdrop-frontend`:
+---
 
-- `npm run dev` – start dev server
-- `npm run build` – create production build
-- `npm run preview` – preview production build locally
-- `npm run lint` – run ESLint
+## 🚢 Deployment Information
 
-### Backend scripts
+- **Frontend (Vercel):** Configured with `hotdrop-frontend/vercel.json` to rewrite all routes to `/index.html` for React Router SPA navigation. Set the `VITE_*` variables in your Vercel project settings.
+- **Backend (Docker):** `hotdrop-backend/Dockerfile` uses a multi-stage build (`eclipse-temurin:21-jdk` → `eclipse-temurin:21-jre`), creates a non-root user (`appuser`, UID `10001`), sets `-XX:MaxRAMPercentage=75.0`, and binds to `${PORT:-8080}` with `server.forward-headers-strategy: framework` for reverse proxies.
+- **Production Tip:** For cross-domain HTTPS deployments, set `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=None` (if frontend and backend are on different sites), `REDIS_SSL_ENABLED=true` (when using managed TLS Redis), and supplement app-level SSRF checks with network egress firewalls / cloud metadata restrictions (IMDSv2).
+- **Email Delivery:** Uses **Brevo's HTTP API** (`https://api.brevo.com/v3/smtp/email`) so transactional emails work even on hosts that block outbound SMTP ports.
 
-From `hotdrop-backend`:
+---
 
-- `./mvnw spring-boot:run` – run app
-- `./mvnw test` – run tests
-- `./mvnw clean package` – build JAR
+## 🔮 Future Improvements
 
-## API Domain Overview
+Realistic next steps based on the current codebase:
+- Implement `/admin/**` moderation endpoints (ban/unban users, manage posts) to match the existing `ROLE_ADMIN` security rule.
+- Add **Testcontainers** (or embedded Redis/PostgreSQL) so integration tests like `CompiledFeedCacheIntegrationTest` and `RedisCacheMetricsTest` run cleanly without manual local services.
+- Add a **GitHub Actions CI** workflow to run `mvn test` and frontend `npm run lint` / `npm run build` on pull requests.
+- Restrict `POST /posts/test-tracker` to `ADMIN` role only (or gate it behind a dev profile) so regular authenticated users cannot trigger full link scans on demand.
+- Add fallback-free EmailJS environment variable handling in `ContactUs.jsx` and clean up unused dependencies (such as `caffeine` in `pom.xml` if Redis-only caching is intended).
+- Add automated auth cookie/CSRF review notes and unit tests for the frontend components and Zustand stores.
 
-- **Auth**: `/auth/*` (signup, login, refresh, verify-email, resend-email, forgot-password, verify-otp, logout)
-- **Posts**: `/posts/*` (feed, create, like, comment, share, link verification)
-- **Users**: `/users/*` (search, profile, follow, followers/following, suggestions, me)
-- **Notifications**: `/notifications/*` (list, unread count, mark read/all read)
-- **Analytics**: `/api/v1/developer/dashboard/stats`
+---
 
-## Monitoring Stack (Optional)
+## 👨‍💻 Author
 
-`hotdrop-backend/docker-compose.yml` includes:
+**Arjun Kumar Pandey**
+- Live Demo: [hot-drop-v2-eight.vercel.app](https://hot-drop-v2-eight.vercel.app/)
+- GitHub: [@arjunkumarpandey45](https://github.com/arjunkumarpandey45)
+- Repository: [arjunkumarpandey45/HotDrop-V2](https://github.com/arjunkumarpandey45/HotDrop-V2)
 
-- Prometheus on `9090`
-- Grafana on `3000`
-- Redis on `6379`
+---
 
-Run from `hotdrop-backend`:
+## 🤝 Contributing
 
-```bash
-docker compose up -d
-```
-
-Prometheus scrapes backend metrics from `http://host.docker.internal:8080/actuator/prometheus`.
-
-## Security Notes
-
-- Stateless JWT auth using cookies + refresh token rotation
-- Rate limiting on sensitive/public endpoints
-- Blacklisting flow for email-verification tokens in Redis
-- Auth-protected write operations for posts and profiles
-
-## Recent Authentication & Session Security Hardening
-
-- **True Stateless Multi-Device Sessions**
-  - Removed global `isLoggedIn` coupling
-  - Device-scoped refresh token persistence
-
-- **Refresh Token Rotation**
-  - Single-use refresh token rotation on `/auth/refresh`
-
-- **JWT Purpose Claim Separation**
-  - Distinct token-purpose claims for auth and email verification
-
-- **Redis Token Blacklisting with TTL**
-  - Dynamic TTL based on token remaining lifespan
-
-- **Performance and Layer Decoupling**
-  - Consolidated auth result flow and service-layer token handling
-
-- **Defensive Cookie and Endpoint Scoping**
-  - Hardened cookie attributes and endpoint access behavior
-
-## SSRF Protection & Outbound HTTP Security Architecture
-
-HotDrop V2 implements production-grade defense-in-depth against Server-Side Request Forgery (SSRF) for all user-submitted URLs.
-
-### Threat Model
-User-submitted URLs (project drop links, link verification, uptime polling, and automated tech detection) could be abused to:
-- Access cloud provider instance metadata endpoints (e.g. AWS/OpenStack `169.254.169.254`, GCP `metadata.google.internal`).
-- Probe or exploit internal infrastructure services (e.g. PostgreSQL `5432`, Redis `6379`, Actuator endpoints).
-- Probe container runtime daemons and internal RFC 1918 / RFC 4193 private network hosts.
-- Exploit DNS rebinding (TOCTOU) where a public IP is returned during validation but a private IP is used during socket connection.
-- Cause resource exhaustion via infinite redirect loops, slow response streaming, or unbounded redirect response bodies.
-
-### Outbound HTTP Workflows
-1. **Project Link Verification** (`PostServiceImpl.verifyProjectLink`): Verifies that user-supplied project links are live via an initial HEAD request, falling back safely to GET if HEAD returns 405.
-2. **Technology Stack Detection** (`TechStackDetectorServiceImpl.detectTechStack`): Safely fetches landing page HTML and optional 404 error page probe to detect frameworks, libraries, and hosting platforms.
-3. **Post Creation** (`PostServiceImpl.createNewPost`): Pre-validates project URLs against scheme, hostname, port, and DNS rules before saving posts.
-4. **Asynchronous Detection** (`PostAsyncServiceImpl.processTechStackAndStatusAsync`): Background worker thread pool executing asynchronous tech detection for newly created drops.
-5. **Scheduled Link Health Monitoring** (`LinkTrackingScheduler.startLiveTracking`): Scheduled background task periodically pinging active project URLs to alert developers when projects go down or recover.
-
-### URL Validation & IP Classification (`UrlSecurityValidator`, `IpAddressClassifier`)
-- **Scheme Validation**: Strictly allows only `http` and `https`. Schemes such as `file`, `gopher`, `ftp`, `data`, `ldap` are rejected.
-- **Embedded Credentials**: URLs containing user-info credentials (`http://user:pass@host`) or authority `@` characters are rejected.
-- **Host & Syntax Rules**: Rejects control characters, whitespace, backslashes, alternate/noncanonical IP formats (hexadecimal, octal, single-integer), and single-label internal hosts.
-- **Prohibited TLDs & Hostnames**: Rejects `.local`, `.internal`, `.lan`, `.corp`, `.intranet`, `.onion`, `.arpa`, `.test`, `.example`, `.invalid`, `localhost`, `metadata.google.internal`, `instance-data`.
-- **Authoritative IP Classification**:
-  - **IPv4**: Loopback (`127.0.0.0/8`), Current network (`0.0.0.0/8`), Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), Link-local / Cloud metadata (`169.254.0.0/16`), Carrier-grade NAT (`100.64.0.0/10`), Documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), Benchmarking (`198.18.0.0/15`), Multicast (`224.0.0.0/4`), Reserved (`240.0.0.0/4`), Broadcast (`255.255.255.255`).
-  - **IPv6**: Unspecified (`::`), Loopback (`::1`), Unique Local Address ULA (`fc00::/7`), Link-local (`fe80::/10`), Multicast (`ff00::/8`), Site-local (`fec0::/10`), Discard (`100::/64`), Documentation (`2001:db8::/32`), Benchmarking (`2001:2::/48`), Teredo tunneling (`2001:0000::/32`), ORCHIDv2 (`2001:20::/28`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 (`2002::/16`), IPv4-mapped (`::ffff:0:0/96`), and IPv4-compatible (`::/96`).
-
-### Connection-Layer DNS Enforcement & IP Pinning (`SafeDnsHttpClient`, `HardenedHttpClientConnectionOperator`)
-- **DNS Rebinding Defense**: Standard Java `HttpClient` does not allow pinning resolved IP addresses. HotDrop V2 utilizes `SafeDnsHttpClient` backed by Apache HttpComponents 5 and a custom `HardenedHttpClientConnectionOperator`.
-- **IP Pinning**: `ConnectionPinningContext` pins the validated `InetAddress`es in a thread-local scope during request execution.
-- **Pre-Socket Validation**: Right before opening the TCP socket, `HardenedHttpClientConnectionOperator.connect(...)` checks:
-  1. That the target IP is not prohibited by `IpAddressClassifier`.
-  2. That the target IP strictly matches the pre-validated pinned address. If DNS rebinding occurs between validation and connection, the socket connection is blocked before any packets are sent.
-- **TLS SNI, Certificate, & Hostname Verification**: Outbound HTTPS requests connect to the validated IP while passing the original hostname to TLS SNI, verifying certificates against JVM trusted CAs, and running standard hostname verification via `DefaultHostnameVerifier`. Insecure TLS configurations are strictly forbidden.
-
-### Redirect & Resource Boundaries (`SafeOutboundHttpServiceImpl`)
-- **Manual Redirect Verification**: Automatic client redirects are disabled (`Redirect.NEVER`). Every 301, 302, 303, 307, 308 response is inspected manually:
-  - Relative and absolute redirect locations are resolved and validated through `UrlSecurityValidator`.
-  - Redirect loops are detected and aborted.
-  - Maximum redirect hops are capped (`app.ssrf.max-redirects`, default 5).
-- **Streaming Byte Limits**: HTML response bodies are streamed and capped (`app.ssrf.max-html-body-bytes`, default 2 MB; probe default 100 KB). Reading terminates immediately upon reaching the limit, preventing memory exhaustion.
-- **Bounded Redirect Draining**: Never uses unbounded `transferTo()`. Redirect response bodies are drained up to a bounded maximum (`app.ssrf.max-drain-bytes`, default 8 KB) before closing the stream.
-- **Bounded Total Deadline**: Enforces an overall operation deadline (`app.ssrf.overall-deadline`, default 15s; probe default 2.5s) covering all redirects and retries, rather than granting a fresh timeout per hop.
-- **Safe Interruption**: Respects thread interruption and releases underlying connections and pooled resources promptly.
-
-### Configuration Properties (`app.ssrf` in `application.yaml`)
-| Property | Default | Description |
-|---|---|---|
-| `app.ssrf.connect-timeout` | `5s` | Socket connection establishment timeout |
-| `app.ssrf.request-timeout` | `10s` | Per-hop request timeout |
-| `app.ssrf.probe-timeout` | `1500ms` | Per-hop timeout for 404 tech probe |
-| `app.ssrf.overall-deadline` | `15s` | Total deadline covering all redirect hops |
-| `app.ssrf.probe-overall-deadline` | `2500ms` | Total deadline for probe requests |
-| `app.ssrf.max-redirects` | `5` | Maximum redirect hops allowed |
-| `app.ssrf.max-html-body-bytes` | `2097152` (2 MB) | Streaming limit for HTML body |
-| `app.ssrf.max-probe-body-bytes` | `102400` (100 KB) | Streaming limit for probe body |
-| `app.ssrf.max-drain-bytes` | `8192` (8 KB) | Bounded draining limit for redirect responses |
-
-### Running SSRF Regression Tests
-Run the deterministic SSRF test suite:
-```bash
-./mvnw test -Dtest="IpAddressClassifierTest,DnsRebindingRegressionTest,SafeOutboundHttpLimitsTest,SafeOutboundHttpServiceTest,SafeOutboundHttpServiceImplWiringTest,UrlSecurityValidatorTest,SsrfIntegrationTest"
-```
-
-### Recommended Production Deployment Controls (Defense-in-Depth)
-While application-level controls prevent SSRF at the application layer, production deployments should supplement these with network and cloud egress restrictions:
-1. **Network Egress Firewall / Security Groups**: Restrict outbound egress from the backend cluster so nodes can only reach the public internet via NAT Gateway, and explicitly drop traffic to private RFC 1918 subnets and cloud metadata (`169.254.169.254`).
-2. **Cloud Metadata Protection**: Enforce IMDSv2 (e.g. AWS `http-tokens: required` with `http-put-response-hop-limit: 1`) on backend EC2/EKS instances to prevent containerized workloads from accessing host instance credentials.
-3. **Dedicated Egress Proxy**: For high-security environments, route all outbound HTTP requests through a hardened forward proxy (e.g. Squid/Envoy) with an explicit domain whitelist or DNS firewall.
-
-### Known Limitations & Residual Risks
-- Public Cloud Multi-Tenancy: If an organization hosts internal applications on public IPs or shared multi-tenant SaaS domains without mutual TLS or application-level authentication, public egress may still reach those services.
-- Application-level controls cannot replace network-level perimeter segmentation.
-
-## Contributing
-
-1. Fork and create a feature branch
-2. Make focused changes
-3. Run lint/tests locally
-4. Open a pull request
+1. Fork the repository and create a new feature branch.
+2. Make focused, clean changes.
+3. Run tests/lint checks locally (`./mvnw test` and `npm run lint`).
+4. Open a pull request describing what you changed and why.
