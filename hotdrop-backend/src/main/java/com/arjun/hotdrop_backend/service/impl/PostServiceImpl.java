@@ -20,12 +20,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -56,7 +58,28 @@ public class PostServiceImpl implements PostService {
     private final RedisEvictionHelper redisEvictionHelper;
     private final SafeOutboundHttpService safeOutboundHttpService;
     private final UrlSecurityValidator urlSecurityValidator;
+    private final RedisTemplate<String, String> redisTemplate;
 
+    private static final String VERIFIED_LINK_PREFIX = "verified_link:";
+    private static final Duration VERIFIED_LINK_TTL = Duration.ofMinutes(10);
+
+    private String buildVerifiedLinkKey(String hotdropId, String normalizedUrl) {
+        return VERIFIED_LINK_PREFIX + hotdropId.toLowerCase(Locale.ROOT) + ":" + normalizedUrl.toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return "";
+        }
+        String url = rawUrl.trim();
+        if (!url.toLowerCase(Locale.ROOT).startsWith("http://") && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
+            url = "https://" + url;
+        }
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        return url;
+    }
     private PostResponseDto mapToPostResponseDto(Post post, String viewerId) {
         boolean isLiked = false;
         if (viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
@@ -70,17 +93,19 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
-    public LinkVerificationResponseDto verifyProjectLink(String inputUrl) {
+    public LinkVerificationResponseDto verifyProjectLink(String inputUrl, String hotdropId) {
+        if (hotdropId == null || hotdropId.isBlank()) {
+            log.warn("Link check rejected because authenticated user is missing");
+            throw new IllegalArgumentException("Authenticated user is required to verify a link.");
+        }
+
         log.info("Checking link: {}", inputUrl);
         if (inputUrl == null || inputUrl.isBlank()) {
             log.warn("Link check skipped because the URL is empty");
             return postMapper.toLinkVerificationResponseDto(false, inputUrl, "URL cannot be empty!", null);
         }
 
-        String cleanUrl = inputUrl.trim();
-        if (!cleanUrl.toLowerCase().startsWith("http://") && !cleanUrl.toLowerCase().startsWith("https://")) {
-            cleanUrl = "https://" + cleanUrl;
-        }
+        String cleanUrl = normalizeUrl(inputUrl);
 
         UrlValidationResult validation = urlSecurityValidator.validate(cleanUrl);
         if (!validation.isValid()) {
@@ -95,9 +120,12 @@ public class PostServiceImpl implements PostService {
 
         LinkCheckResult checkResult = safeOutboundHttpService.checkLink(cleanUrl);
         if (checkResult.isLive()) {
+
             String targetForDetection = (checkResult.finalUri() != null)
                     ? checkResult.finalUri().toString()
                     : cleanUrl;
+            String redisKey = buildVerifiedLinkKey(hotdropId, cleanUrl);
+            redisTemplate.opsForValue().set(redisKey, "LIVE", VERIFIED_LINK_TTL);
             Set<String> detectedTags = techStackDetectorService.detectTechStack(targetForDetection);
             log.info("Link is active: {}", cleanUrl);
             String verificationMethod = checkResult.verifiedViaGet() ? "GET" : "HEAD";
@@ -160,17 +188,22 @@ public class PostServiceImpl implements PostService {
 
         String cleanTitle = sanitizeInput(dto.getTitle());
         String cleanDescription = sanitizeInput(dto.getDescription());
-        String cleanProjectUrl = sanitizeInput(dto.getProjectUrl());
+        String cleanProjectUrl = normalizeUrl(sanitizeInput(dto.getProjectUrl()));
+        if (cleanProjectUrl.isBlank()) {
+            log.warn("Post creation blocked: project URL is empty for user {}", MaskUtils.maskIdentifier(hotdropId));
+            throw new IllegalArgumentException("Project URL is mandatory.");
+        }
 
-        if (cleanProjectUrl != null && !cleanProjectUrl.isBlank()) {
-            String urlToValidate = cleanProjectUrl;
-            if (!urlToValidate.toLowerCase().startsWith("http://") && !urlToValidate.toLowerCase().startsWith("https://")) {
-                urlToValidate = "https://" + urlToValidate;
-            }
-            UrlValidationResult projectUrlValidation = urlSecurityValidator.validate(urlToValidate);
-            if (!projectUrlValidation.isValid()) {
-                throw new IllegalArgumentException("Invalid or prohibited project URL: Destination is not permitted.");
-            }
+        UrlValidationResult projectUrlValidation = urlSecurityValidator.validate(cleanProjectUrl);
+        if (!projectUrlValidation.isValid()) {
+            throw new IllegalArgumentException("Invalid or prohibited project URL: Destination is not permitted.");
+        }
+
+        String verifiedKey = buildVerifiedLinkKey(hotdropId, cleanProjectUrl);
+        Boolean isVerified = redisTemplate.hasKey(verifiedKey);
+        if (!Boolean.TRUE.equals(isVerified)) {
+            log.warn("Post creation blocked: URL '{}' not verified for user {}", cleanProjectUrl, MaskUtils.maskIdentifier(hotdropId));
+            throw new IllegalArgumentException("Please verify your project link before creating a post.");
         }
 
         String uniqueShareUrl = SlugifyUtil.generateSlug(dto.getTitle()) + "-" + System.currentTimeMillis();
@@ -228,9 +261,9 @@ public class PostServiceImpl implements PostService {
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            if (cleanProjectUrl != null && !cleanProjectUrl.isBlank()) {
-                                postAsyncService.processTechStackAndStatusAsync(savedPost.getId(), cleanProjectUrl);
-                            }
+                            redisTemplate.delete(verifiedKey);
+                            postAsyncService.processTechStackAndStatusAsync(savedPost.getId(), cleanProjectUrl);
+
                             redisEvictionHelper.evictCacheEntriesByPrefix("userPostsPaged", "user:" + authenticatedUser.getId().toString());
                             redisEvictionHelper.evictEntireCache("compiledFeed");
                         }

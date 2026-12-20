@@ -25,10 +25,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +74,10 @@ class PostServiceImplTest {
     private SafeOutboundHttpService safeOutboundHttpService;
     @Mock
     private UrlSecurityValidator urlSecurityValidator;
+    @Mock
+    private RedisTemplate<String, String> redisTemplate;
+    @Mock
+    private ValueOperations<String, String> valueOperations;
 
     @InjectMocks
     private PostServiceImpl postService;
@@ -116,20 +125,61 @@ class PostServiceImplTest {
     class VerifyProjectLinkTests {
 
         @Test
+        @DisplayName("Should reject null or blank hotdropId without calling HTTP client or Redis")
+        void verifyProjectLink_NullOrBlankHotdropId_ThrowsException() {
+            assertThatThrownBy(() -> postService.verifyProjectLink("https://coolproject.com", null))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Authenticated user is required to verify a link.");
+
+            assertThatThrownBy(() -> postService.verifyProjectLink("https://coolproject.com", "   "))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Authenticated user is required to verify a link.");
+
+            verifyNoInteractions(urlSecurityValidator, safeOutboundHttpService, redisTemplate);
+        }
+
+        @Test
         @DisplayName("Should return invalid response when link is null or blank")
         void verifyProjectLink_NullOrBlank_ReturnsInvalid() {
             LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto();
             when(postMapper.toLinkVerificationResponseDto(eq(false), isNull(), eq("URL cannot be empty!"), isNull()))
                     .thenReturn(mockDto);
 
-            LinkVerificationResponseDto result = postService.verifyProjectLink(null);
+            LinkVerificationResponseDto result = postService.verifyProjectLink(null, "owner_dev");
 
             assertThat(result).isNotNull();
             verify(postMapper).toLinkVerificationResponseDto(eq(false), isNull(), eq("URL cannot be empty!"), isNull());
+            verifyNoInteractions(redisTemplate);
         }
 
         @Test
-        @DisplayName("Should handle unreachable URL gracefully and return dead status")
+        @DisplayName("Should store LIVE in Redis with 10-minute TTL when link is live using normalized key")
+        void verifyProjectLink_LiveLink_StoresInRedisWithTtl() {
+            String inputUrl = "  CoolProject.com/  ";
+            String normalizedUrl = "https://CoolProject.com";
+            String expectedKey = "verified_link:owner_dev:https://coolproject.com";
+
+            LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto(
+                    true, normalizedUrl, "Link is Live! 🔥 (Verified via HEAD)", List.of("react")
+            );
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(urlSecurityValidator.validate(normalizedUrl))
+                    .thenReturn(UrlValidationResult.valid(URI.create(normalizedUrl), List.of()));
+            when(safeOutboundHttpService.checkLink(normalizedUrl))
+                    .thenReturn(LinkCheckResult.live(false, 200, URI.create(normalizedUrl)));
+            when(techStackDetectorService.detectTechStack(normalizedUrl)).thenReturn(Set.of("react"));
+            when(postMapper.toLinkVerificationResponseDto(eq(true), eq(normalizedUrl), contains("Live!"), anyList()))
+                    .thenReturn(mockDto);
+
+            LinkVerificationResponseDto result = postService.verifyProjectLink(inputUrl, "Owner_Dev");
+
+            assertThat(result).isNotNull();
+            assertThat(result.isLive()).isTrue();
+            verify(valueOperations).set(expectedKey, "LIVE", Duration.ofMinutes(10));
+        }
+
+        @Test
+        @DisplayName("Should handle unreachable URL gracefully, return dead status, and not store in Redis")
         void verifyProjectLink_UnreachableHost_ReturnsDead() {
             LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto();
             when(urlSecurityValidator.validate("https://unreachable-domain-12345.xyz"))
@@ -139,14 +189,15 @@ class PostServiceImplTest {
             when(postMapper.toLinkVerificationResponseDto(eq(false), eq("https://unreachable-domain-12345.xyz"), contains("dead"), anyList()))
                     .thenReturn(mockDto);
 
-            LinkVerificationResponseDto result = postService.verifyProjectLink("https://unreachable-domain-12345.xyz");
+            LinkVerificationResponseDto result = postService.verifyProjectLink("https://unreachable-domain-12345.xyz", "owner_dev");
 
             assertThat(result).isNotNull();
             verify(postMapper).toLinkVerificationResponseDto(eq(false), eq("https://unreachable-domain-12345.xyz"), contains("dead"), anyList());
+            verifyNoInteractions(redisTemplate);
         }
 
         @Test
-        @DisplayName("Should reject prohibited URL without calling HTTP client")
+        @DisplayName("Should reject prohibited URL without calling HTTP client or storing in Redis")
         void verifyProjectLink_ProhibitedUrl_ReturnsInvalidAndBlocksHttp() {
             LinkVerificationResponseDto mockDto = new LinkVerificationResponseDto();
             when(urlSecurityValidator.validate("http://127.0.0.1:8080"))
@@ -154,11 +205,11 @@ class PostServiceImplTest {
             when(postMapper.toLinkVerificationResponseDto(eq(false), eq("http://127.0.0.1:8080"), contains("Destination is not permitted"), anyList()))
                     .thenReturn(mockDto);
 
-            LinkVerificationResponseDto result = postService.verifyProjectLink("http://127.0.0.1:8080");
+            LinkVerificationResponseDto result = postService.verifyProjectLink("http://127.0.0.1:8080", "owner_dev");
 
             assertThat(result).isNotNull();
             verify(urlSecurityValidator).validate("http://127.0.0.1:8080");
-            verifyNoInteractions(safeOutboundHttpService);
+            verifyNoInteractions(safeOutboundHttpService, redisTemplate);
         }
     }
 
@@ -207,19 +258,66 @@ class PostServiceImplTest {
         }
 
         @Test
-        @DisplayName("Should successfully upload image and persist post entity")
-        void createNewPost_Success() {
+        @DisplayName("Should throw IllegalArgumentException when project URL is null or blank")
+        void createNewPost_BlankProjectUrl_ThrowsException() {
             CreatePostDto dto = new CreatePostDto();
-            dto.setTitle("New App");
-            dto.setDescription("Cool App");
-            dto.setProjectUrl("https://newapp.com");
-            dto.setTags("React, TypeScript");
+            dto.setTitle("Test Title");
+            dto.setDescription("Test Description");
+            dto.setProjectUrl("   ");
 
             MultipartFile mockFile = mock(MultipartFile.class);
             when(mockFile.isEmpty()).thenReturn(false);
             MultipartFile[] files = new MultipartFile[]{mockFile};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Project URL is mandatory.");
+
+            verifyNoInteractions(cloudinaryService, redisTemplate);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should reject unverified project URL without calling Cloudinary upload or postRepo.save")
+        void createNewPost_UnverifiedProjectUrl_ThrowsException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Unverified App");
+            dto.setDescription("Not yet verified");
+            dto.setProjectUrl("https://unverified.com/");
+
+            MultipartFile mockFile = mock(MultipartFile.class);
+            when(mockFile.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{mockFile};
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://unverified.com")).thenReturn(false);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Please verify your project link before creating a post.");
+
+            verifyNoInteractions(cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should successfully upload image, persist normalized URL, and delete Redis key afterCommit")
+        void createNewPost_Success() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("New App");
+            dto.setDescription("Cool App");
+            dto.setProjectUrl("newapp.com/");
+            dto.setTags("React, TypeScript");
+
+            MultipartFile mockFile = mock(MultipartFile.class);
+            when(mockFile.isEmpty()).thenReturn(false);
+            MultipartFile[] files = new MultipartFile[]{mockFile};
+
+            String expectedKey = "verified_link:owner_dev:https://newapp.com";
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(mockFile)).thenReturn(Map.of(
                     "url", "https://res.cloudinary.com/demo/image/upload/v1/new_post.jpg",
                     "publicId", "new_post_id"
@@ -233,15 +331,22 @@ class PostServiceImplTest {
             PostResponseDto mockResponseDto = new PostResponseDto();
             when(postMapper.toResponseDto(any(Post.class), eq(false), any())).thenReturn(mockResponseDto);
 
-            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.initSynchronization();
             try {
                 PostResponseDto result = postService.createNewPost(dto, files, "owner_dev");
 
                 assertThat(result).isNotNull();
                 verify(cloudinaryService).uploadImageForPost(mockFile);
-                verify(postRepo).save(any(Post.class));
+                verify(postRepo).save(argThat(p -> "https://newapp.com".equals(p.getProjectUrl())));
+                verify(redisTemplate, never()).delete(anyString());
+
+                List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+                assertThat(syncs).hasSize(1);
+                syncs.forEach(TransactionSynchronization::afterCommit);
+
+                verify(redisTemplate).delete(expectedKey);
             } finally {
-                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+                TransactionSynchronizationManager.clearSynchronization();
             }
         }
 
@@ -258,13 +363,14 @@ class PostServiceImplTest {
             MultipartFile[] files = new MultipartFile[]{mockFile};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
-            when(urlSecurityValidator.validate("http://169.254.169.254/latest/meta-data/"))
+            when(urlSecurityValidator.validate("http://169.254.169.254/latest/meta-data"))
                     .thenReturn(UrlValidationResult.invalid("Prohibited cloud metadata"));
 
             assertThatThrownBy(() -> postService.createNewPost(dto, files, "owner_dev"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Invalid or prohibited project URL");
 
+            verifyNoInteractions(cloudinaryService, redisTemplate);
             verify(postRepo, never()).save(any());
         }
 
@@ -274,6 +380,7 @@ class PostServiceImplTest {
             CreatePostDto dto = new CreatePostDto();
             dto.setTitle("Multi Image App");
             dto.setDescription("Cool App with multiple images");
+            dto.setProjectUrl("https://multiapp.com");
 
             MultipartFile file1 = mock(MultipartFile.class);
             MultipartFile file2 = mock(MultipartFile.class);
@@ -281,6 +388,7 @@ class PostServiceImplTest {
             MultipartFile[] files = new MultipartFile[]{file1, file2};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://multiapp.com")).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
             when(cloudinaryService.uploadImageForPost(file2)).thenReturn(Map.of("url", "https://cloud.com/img2.jpg", "publicId", "pub_2"));
 
@@ -291,7 +399,7 @@ class PostServiceImplTest {
             });
             when(postMapper.toResponseDto(any(Post.class), eq(false), any())).thenReturn(new PostResponseDto());
 
-            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.initSynchronization();
             try {
                 PostResponseDto result = postService.createNewPost(dto, files, "owner_dev");
 
@@ -301,7 +409,7 @@ class PostServiceImplTest {
                 verify(cloudinaryService, never()).deleteImage(anyString());
                 verify(postRepo).save(argThat(p -> p.getImages() != null && p.getImages().size() == 2));
             } finally {
-                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+                TransactionSynchronizationManager.clearSynchronization();
             }
         }
 
@@ -311,6 +419,7 @@ class PostServiceImplTest {
             CreatePostDto dto = new CreatePostDto();
             dto.setTitle("Failing App");
             dto.setDescription("Will fail on second image");
+            dto.setProjectUrl("https://failingapp.com");
 
             MultipartFile file1 = mock(MultipartFile.class);
             MultipartFile file2 = mock(MultipartFile.class);
@@ -318,6 +427,7 @@ class PostServiceImplTest {
             MultipartFile[] files = new MultipartFile[]{file1, file2};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://failingapp.com")).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
             when(cloudinaryService.uploadImageForPost(file2)).thenThrow(new ExternalServiceException("Image upload service is temporarily unavailable."));
             when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
@@ -338,6 +448,7 @@ class PostServiceImplTest {
         void createNewPost_SecondImageFails_CleanupAlsoFails_AttachesSuppressedException() {
             CreatePostDto dto = new CreatePostDto();
             dto.setTitle("Cleanup Failing App");
+            dto.setProjectUrl("https://cleanupfailing.com");
 
             MultipartFile file1 = mock(MultipartFile.class);
             MultipartFile file2 = mock(MultipartFile.class);
@@ -345,6 +456,7 @@ class PostServiceImplTest {
             MultipartFile[] files = new MultipartFile[]{file1, file2};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://cleanupfailing.com")).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
             when(cloudinaryService.uploadImageForPost(file2)).thenThrow(new ExternalServiceException("502 Bad Gateway"));
             when(cloudinaryService.deleteImage("pub_1")).thenReturn(false);
@@ -366,6 +478,7 @@ class PostServiceImplTest {
         void createNewPost_IncompleteMetadata_CleansUpAndThrowsIllegalStateException() {
             CreatePostDto dto = new CreatePostDto();
             dto.setTitle("Incomplete Meta App");
+            dto.setProjectUrl("https://incompletemeta.com");
 
             MultipartFile file1 = mock(MultipartFile.class);
             MultipartFile file2 = mock(MultipartFile.class);
@@ -373,6 +486,7 @@ class PostServiceImplTest {
             MultipartFile[] files = new MultipartFile[]{file1, file2};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://incompletemeta.com")).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
             when(cloudinaryService.uploadImageForPost(file2)).thenReturn(Map.of("url", "https://cloud.com/img2.jpg"));
             when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
@@ -390,12 +504,14 @@ class PostServiceImplTest {
         void createNewPost_DatabaseSaveFails_CleansUpAllImagesAndRollsBack() {
             CreatePostDto dto = new CreatePostDto();
             dto.setTitle("DB Error App");
+            dto.setProjectUrl("https://dberror.com");
 
             MultipartFile file1 = mock(MultipartFile.class);
             when(file1.isEmpty()).thenReturn(false);
             MultipartFile[] files = new MultipartFile[]{file1};
 
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://dberror.com")).thenReturn(true);
             when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of("url", "https://cloud.com/img1.jpg", "publicId", "pub_1"));
             when(cloudinaryService.deleteImage("pub_1")).thenReturn(true);
             when(postRepo.save(any(Post.class))).thenThrow(new DataIntegrityViolationException("Unique constraint violation"));

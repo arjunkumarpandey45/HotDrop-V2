@@ -286,6 +286,6 @@ public final class IpAddressClassifier {
 
         // Benchmarking - 2001:2::/48 (RFC 5180)
         return (b[0] & 0xFF) == 0x20 && (b[1] & 0xFF) == 0x01
-                && (b[2] & 0xFF) == 0x00 && (b[3] & 0xFF) == 0x02;
+                && (b[2] & 0xFF) == 0x00 && (b[3] & 0xFF) == 0x02 && b[4] == 0 && b[5] == 0;
     }
 }

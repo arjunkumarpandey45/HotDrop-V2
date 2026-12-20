@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -83,6 +84,9 @@ class SsrfIntegrationTest {
     private RedisEvictionHelper redisEvictionHelper;
 
     @Mock
+    private RedisTemplate<String, String> redisTemplate;
+
+    @Mock
     private TransactionTemplate transactionTemplate;
 
     @Mock
@@ -131,7 +135,8 @@ class SsrfIntegrationTest {
                 userImageHistoryRepo,
                 redisEvictionHelper,
                 safeHttpService,
-                realValidator
+                realValidator,
+                redisTemplate
         );
 
         linkTrackingScheduler = new LinkTrackingScheduler(
@@ -151,23 +156,25 @@ class SsrfIntegrationTest {
         when(postMapper.toLinkVerificationResponseDto(eq(false), eq("http://localhost:8080"), contains("Destination is not permitted"), anyList()))
                 .thenReturn(new LinkVerificationResponseDto(false, "http://localhost:8080", "URL verification failed: Destination is not permitted.", Collections.emptyList()));
 
-        LinkVerificationResponseDto response = postService.verifyProjectLink("http://localhost:8080");
+        LinkVerificationResponseDto response = postService.verifyProjectLink("http://localhost:8080", "creator");
 
         assertThat(response.isLive()).isFalse();
         assertThat(response.getMessage()).contains("Destination is not permitted");
         verifyNoInteractions(mockRawHttpClient);
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test
     @DisplayName("verifyProjectLink: Prohibited cloud metadata URL must not trigger GET fallback after blocked check")
     void verifyProjectLink_CloudMetadata_NeverCallsGet() {
-        when(postMapper.toLinkVerificationResponseDto(eq(false), eq("http://169.254.169.254/latest/meta-data/"), contains("Destination is not permitted"), anyList()))
-                .thenReturn(new LinkVerificationResponseDto(false, "http://169.254.169.254/latest/meta-data/", "URL verification failed: Destination is not permitted.", Collections.emptyList()));
+        when(postMapper.toLinkVerificationResponseDto(eq(false), eq("http://169.254.169.254/latest/meta-data"), contains("Destination is not permitted"), anyList()))
+                .thenReturn(new LinkVerificationResponseDto(false, "http://169.254.169.254/latest/meta-data", "URL verification failed: Destination is not permitted.", Collections.emptyList()));
 
-        LinkVerificationResponseDto response = postService.verifyProjectLink("http://169.254.169.254/latest/meta-data/");
+        LinkVerificationResponseDto response = postService.verifyProjectLink("http://169.254.169.254/latest/meta-data/", "creator");
 
         assertThat(response.isLive()).isFalse();
         verifyNoInteractions(mockRawHttpClient);
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test

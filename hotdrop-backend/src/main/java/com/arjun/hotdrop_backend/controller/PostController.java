@@ -35,9 +35,14 @@ public class PostController {
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
     @PostMapping("/verify-link")
     public ResponseEntity<LinkVerificationResponseDto> verifyLink(
-            @Valid @RequestBody LinkVerificationRequestDto requestDto) {
+            @Valid @RequestBody LinkVerificationRequestDto requestDto,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         log.info("Checking project link: {}", requestDto.getUrl());
-        LinkVerificationResponseDto response = postService.verifyProjectLink(requestDto.getUrl());
+        String hotdropId = userDetails.getUsername();
+        LinkVerificationResponseDto response = postService.verifyProjectLink(requestDto.getUrl(), hotdropId);
         log.info("Finished checking link {}. Live: {}", requestDto.getUrl(), response.isLive());
         return ResponseEntity.ok(response);
     }
