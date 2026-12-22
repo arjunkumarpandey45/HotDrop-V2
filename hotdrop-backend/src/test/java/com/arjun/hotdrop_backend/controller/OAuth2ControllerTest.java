@@ -100,7 +100,9 @@ class OAuth2ControllerTest {
                 .andExpect(cookie().value("refreshToken", "jwt-refresh-token"))
                 .andExpect(cookie().httpOnly("refreshToken", true))
                 .andExpect(jsonPath("$.hotdropId").value("johndoe"))
-                .andExpect(jsonPath("$.email").value("john@example.com"));
+                .andExpect(jsonPath("$.email").value("john@example.com"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
         verify(oAuth2AccountService).exchangeCode("test-code-123");
     }

@@ -60,8 +60,8 @@ const Navbar = () => {
   const location = useLocation();
 
   useEffect(() => {
-    checkAuth(true);
-  }, []);
+    checkAuth();
+  }, [checkAuth]);
 
   useEffect(() => {
     if (isLoggedIn && user) {

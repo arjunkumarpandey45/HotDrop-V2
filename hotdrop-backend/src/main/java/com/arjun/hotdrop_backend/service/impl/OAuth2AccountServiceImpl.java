@@ -524,6 +524,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 .toList();
 
         LoginResponseDto loginResponse = authMapper.toLoginResponseDto(user.getHotdropId(), user.getEmail(), roles);
+        loginResponse.setId(user.getId());
         return authMapper.toAuthResultDto(accessToken, refreshToken.getToken(), loginResponse);
     }
 

@@ -104,8 +104,21 @@ function AppLayout() {
       });
       navigate('/login', { replace: true });
     };
+    const handleSessionExpired = () => {
+      useAuthStore.setState({
+        user: null,
+        userPosts: [],
+        isLoggedIn: false,
+        isCheckingAuth: false,
+        hasInitializedAuth: true,
+      });
+    };
     window.addEventListener('hotdrop:banned', handleBanned);
-    return () => window.removeEventListener('hotdrop:banned', handleBanned);
+    window.addEventListener('hotdrop:session-expired', handleSessionExpired);
+    return () => {
+      window.removeEventListener('hotdrop:banned', handleBanned);
+      window.removeEventListener('hotdrop:session-expired', handleSessionExpired);
+    };
   }, [navigate]);
 
   useEffect(() => {

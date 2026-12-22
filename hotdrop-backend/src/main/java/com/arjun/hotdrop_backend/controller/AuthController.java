@@ -60,14 +60,20 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         return ResponseEntity.ok(message);
     }
 
+    private boolean isSecure(HttpServletRequest request) {
+        return cookieProperties.isSecure() || (request != null && request.isSecure());
+    }
+
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto loginRequestDto) {
+    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto loginRequestDto,
+                                                  HttpServletRequest request) {
         log.info("Logging in user: {}", MaskUtils.maskIdentifier(loginRequestDto.getHotdropIdOrEmail()));
         AuthResultDto authResult = authService.login(loginRequestDto);
+        boolean secure = isSecure(request);
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", authResult.getAccessToken())
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .maxAge(15 * 60)
                 .sameSite(cookieProperties.getSameSite())
@@ -75,7 +81,7 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
 
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", authResult.getRefreshToken())
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .maxAge(30 * 24 * 60 * 60)
                 .sameSite(cookieProperties.getSameSite())
@@ -100,10 +106,11 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         RefreshToken newRefreshToken = refreshTokenService.verifyAndRotate(refreshTokenFromCookie);
         String newAccessToken = jwtService.generateTokenFromHotdropId(newRefreshToken.getUser().getHotdropId());
 
+        boolean secure = isSecure(request);
 
         ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .maxAge(15 * 60)
                 .sameSite(cookieProperties.getSameSite())
@@ -111,7 +118,7 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
 
         ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken.getToken())
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .maxAge(30 * 24 * 60 * 60)
                 .sameSite(cookieProperties.getSameSite())
@@ -146,16 +153,19 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
     @PostMapping("/logout")
     public ResponseEntity<String> logout(
             @CookieValue(name = "accessToken", required = false) String accessToken,
-            @CookieValue(name = "refreshToken", required = false) String refreshToken
+            @CookieValue(name = "refreshToken", required = false) String refreshToken,
+            HttpServletRequest request
     ) {
         log.info("Logging out user.");
 
         authService.logout(accessToken, refreshToken);
 
+        boolean secure = isSecure(request);
+
         ResponseCookie clearAccessCookie = ResponseCookie.from("accessToken", "")
                 .maxAge(0)
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .sameSite(cookieProperties.getSameSite())
                 .build();
@@ -163,7 +173,7 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         ResponseCookie clearRefreshCookie = ResponseCookie.from("refreshToken", "")
                 .maxAge(0)
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
+                .secure(secure)
                 .path("/")
                 .sameSite(cookieProperties.getSameSite())
                 .build();

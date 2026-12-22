@@ -471,6 +471,7 @@ class GoogleAccountLinkingTest {
         when(jwtService.generateTokenFromHotdropId(currentUser.getHotdropId())).thenReturn("access-token-123");
         RefreshToken refreshToken = RefreshToken.builder().token("refresh-token-456").build();
         when(refreshTokenService.createRefreshToken(currentUser.getHotdropId())).thenReturn(refreshToken);
+        when(authMapper.toLoginResponseDto(any(), any(), any())).thenReturn(new LoginResponseDto());
         when(authMapper.toAuthResultDto(any(), any(), any())).thenReturn(AuthResultDto.builder().build());
 
         AuthResultDto result = oAuth2AccountService.linkAccountWithPassword(token, "password123");
@@ -583,6 +584,7 @@ class GoogleAccountLinkingTest {
         when(jwtService.generateTokenFromHotdropId(currentUser.getHotdropId())).thenReturn("access-token-123");
         RefreshToken refreshToken = RefreshToken.builder().token("refresh-token-456").build();
         when(refreshTokenService.createRefreshToken(currentUser.getHotdropId())).thenReturn(refreshToken);
+        when(authMapper.toLoginResponseDto(any(), any(), any())).thenReturn(new LoginResponseDto());
         when(authMapper.toAuthResultDto(any(), any(), any())).thenReturn(AuthResultDto.builder().build());
 
         AuthResultDto result = oAuth2AccountService.linkAccountWithPassword(token, "password123");

@@ -18,6 +18,4 @@ public class LoginResponseDto {
     private String hotdropId;
     private String email;
     private List<String> roles;
-    private String accessToken;
-    private String refreshToken;
 }

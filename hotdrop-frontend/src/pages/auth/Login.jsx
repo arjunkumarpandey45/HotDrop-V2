@@ -18,7 +18,7 @@ import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
 const Login = () => {
   const navigate = useNavigate();
 
-  const { login, checkAuth } = useAuthStore();
+  const { login } = useAuthStore();
 
   const [formData, setFormData] = useState({
     identifier: "",
@@ -52,10 +52,6 @@ const Login = () => {
       );
 
       if (result.success) {
-        if (typeof checkAuth === "function") {
-          await checkAuth(true);
-        }
-
         setTimeout(() => {
           showSuccessToast(
             "Welcome Back",

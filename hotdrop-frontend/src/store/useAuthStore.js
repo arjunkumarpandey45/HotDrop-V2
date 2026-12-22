@@ -1,5 +1,8 @@
 import { create } from "zustand";
 import api from "../api/Api";
+import { useFeedStore } from "./useFeedStore";
+
+let inFlightCheckAuthPromise = null;
 
 export const useUIStore = create((set) => ({
   isCreatePostOpen: false,
@@ -83,15 +86,18 @@ export const useAuthStore = create((set, get) => ({
         hasInitializedAuth: true,
       });
 
+      useFeedStore.getState().resetFeed();
+
       try {
         await get().checkAuth(true);
       } catch {
         // Keep login session active even if me fetch fails
       }
 
+      const currentUser = get().user || userData;
       return {
         success: true,
-        ...userData,
+        ...currentUser,
       };
     } catch (error) {
       return {
@@ -113,16 +119,17 @@ export const useAuthStore = create((set, get) => ({
     }
 
     if (
-      currentPath.startsWith("/login") ||
-      currentPath.startsWith("/signup") ||
-      currentPath.startsWith("/forgot-password") ||
-      currentPath.startsWith("/auth/forgot-password") ||
-      currentPath.startsWith("/auth/resend-email") ||
-      currentPath.startsWith("/auth/resend-verification") ||
-      currentPath.startsWith("/resend-verification") ||
-      currentPath.startsWith("/verify-email") ||
-      currentPath.startsWith("/auth/verify-email") ||
-      currentPath.startsWith("/verify")
+      !force &&
+      (currentPath.startsWith("/login") ||
+        currentPath.startsWith("/signup") ||
+        currentPath.startsWith("/forgot-password") ||
+        currentPath.startsWith("/auth/forgot-password") ||
+        currentPath.startsWith("/auth/resend-email") ||
+        currentPath.startsWith("/auth/resend-verification") ||
+        currentPath.startsWith("/resend-verification") ||
+        currentPath.startsWith("/verify-email") ||
+        currentPath.startsWith("/auth/verify-email") ||
+        currentPath.startsWith("/verify"))
     ) {
       set({ user: null, userPosts: [], isLoggedIn: false, isCheckingAuth: false });
       return;
@@ -132,48 +139,66 @@ export const useAuthStore = create((set, get) => ({
       return;
     }
 
-    if (get().isLoggedIn && get().user?.id) {
+    if (!force && get().isLoggedIn && get().user?.id) {
       set({ isCheckingAuth: false, hasInitializedAuth: true });
       return;
     }
 
+    if (inFlightCheckAuthPromise && !force) {
+      return inFlightCheckAuthPromise;
+    }
+
     set({ isCheckingAuth: true });
 
-    try {
-      const res = await api.get("/users/me");
+    const requestPromise = (async () => {
+      try {
+        const res = await api.get("/users/me");
 
-      const payload = res.data?.data || res.data;
-      const userData = payload?.user || payload;
-      const postsData = payload?.posts || userData?.posts || [];
+        const payload = res.data?.data || res.data;
+        const userData = payload?.user || payload;
+        const postsData = payload?.posts || userData?.posts || [];
 
-      if (userData && (userData.id || userData._id || userData.hotdropId)) {
-        const resolvedAvatar = userData.profileImageUrl || userData.profilePicture || null;
-        const fullUserObj = {
-          ...userData,
-          profileImageUrl: resolvedAvatar,
-          profilePicture: resolvedAvatar,
-          posts: postsData,
-        };
+        if (userData && (userData.id || userData._id || userData.hotdropId)) {
+          const resolvedAvatar = userData.profileImageUrl || userData.profilePicture || null;
+          const fullUserObj = {
+            ...userData,
+            profileImageUrl: resolvedAvatar,
+            profilePicture: resolvedAvatar,
+            posts: postsData,
+          };
+          set({
+            user: fullUserObj,
+            userPosts: postsData,
+            isLoggedIn: true,
+            isCheckingAuth: false,
+            hasInitializedAuth: true,
+          });
+        } else {
+          throw new Error("Invalid User Payload received");
+        }
+      } catch (error) {
+        console.warn("User is not logged in. Continuing as guest:", error?.message);
+        const status = error?.response?.status;
+        if (force && get().isLoggedIn && get().user?.id && status !== 401 && status !== 403) {
+          set({ isCheckingAuth: false, hasInitializedAuth: true });
+          return;
+        }
         set({
-          user: fullUserObj,
-          userPosts: postsData,
-          isLoggedIn: true,
+          user: null,
+          userPosts: [],
+          isLoggedIn: false,
           isCheckingAuth: false,
           hasInitializedAuth: true,
         });
-      } else {
-        throw new Error("Invalid User Payload received");
+      } finally {
+        if (inFlightCheckAuthPromise === requestPromise) {
+          inFlightCheckAuthPromise = null;
+        }
       }
-    } catch (error) {
-      console.warn("User is not logged in. Continuing as guest:", error?.message);
-      set({
-        user: null,
-        userPosts: [],
-        isLoggedIn: false,
-        isCheckingAuth: false,
-        hasInitializedAuth: true,
-      });
-    }
+    })();
+
+    inFlightCheckAuthPromise = requestPromise;
+    return requestPromise;
   },
 
   logout: async () => {
@@ -182,6 +207,7 @@ export const useAuthStore = create((set, get) => ({
     } catch (error) {
       console.error("Logout failed:", error);
     } finally {
+      useFeedStore.getState().resetFeed();
       set({
         user: null,
         userPosts: [],

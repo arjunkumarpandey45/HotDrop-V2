@@ -127,7 +127,9 @@ class AuthControllerTest {
                 .andExpect(cookie().path("refreshToken", "/"))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
                 .andExpect(jsonPath("$.hotdropId").value("johndoe"))
-                .andExpect(jsonPath("$.email").value("john@example.com"));
+                .andExpect(jsonPath("$.email").value("john@example.com"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
         verify(authService).login(any(LoginRequestDto.class));
     }
@@ -249,6 +251,73 @@ class AuthControllerTest {
 
         verifyNoInteractions(refreshTokenService);
         verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    @DisplayName("POST /auth/refresh should return 401 with actual token error message when token is expired")
+    void testRefreshToken_ExpiredToken_PreservesErrorMessage() throws Exception {
+        when(refreshTokenService.verifyAndRotate("expired-token"))
+                .thenThrow(new BadCredentialsException("Refresh token has expired. Please login again."));
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "expired-token")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Refresh token has expired. Please login again."));
+    }
+
+    @Test
+    @DisplayName("POST /auth/login, /auth/refresh, /auth/logout over HTTPS set Secure=true even if cookieProperties.isSecure() is false")
+    void testHttpsRequestForcesSecureCookiesInAuthController() throws Exception {
+        when(cookieProperties.isSecure()).thenReturn(false);
+
+        LoginRequestDto requestDto = new LoginRequestDto();
+        requestDto.setHotdropIdOrEmail("johndoe");
+        requestDto.setPassword("Password123");
+
+        LoginResponseDto loginResponse = LoginResponseDto.builder()
+                .hotdropId("johndoe")
+                .email("john@example.com")
+                .roles(List.of("ROLE_USER"))
+                .build();
+        AuthResultDto authResult = AuthResultDto.builder()
+                .accessToken("access-https")
+                .refreshToken("refresh-https")
+                .loginResponse(loginResponse)
+                .build();
+        when(authService.login(any(LoginRequestDto.class))).thenReturn(authResult);
+
+        mockMvc.perform(post("/auth/login")
+                        .secure(true)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true));
+
+        User user = User.builder().id(UUID.randomUUID()).hotdropId("johndoe").email("john@example.com").build();
+        RefreshToken rotatedToken = RefreshToken.builder()
+                .id(UUID.randomUUID())
+                .token("rotated-https")
+                .expiryDate(Instant.now().plusSeconds(3600))
+                .user(user)
+                .build();
+        when(refreshTokenService.verifyAndRotate("refresh-https")).thenReturn(rotatedToken);
+        when(jwtService.generateTokenFromHotdropId("johndoe")).thenReturn("new-access-https");
+
+        mockMvc.perform(post("/auth/refresh")
+                        .secure(true)
+                        .cookie(new Cookie("refreshToken", "refresh-https")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true));
+
+        mockMvc.perform(post("/auth/logout")
+                        .secure(true)
+                        .cookie(new Cookie("accessToken", "new-access-https"),
+                                new Cookie("refreshToken", "rotated-https")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().secure("accessToken", true))
+                .andExpect(cookie().secure("refreshToken", true));
     }
 
     // --- Cookie Security Tests: Logout & Cookie Clearing ---

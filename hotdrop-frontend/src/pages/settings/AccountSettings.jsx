@@ -133,6 +133,7 @@ const AccountSettings = () => {
   useEffect(() => {
     if (!isCheckingAuth) {
       if (!isLoggedIn) {
+        cachedAccountSummary = null;
         navigate("/login", { replace: true });
         return;
       }

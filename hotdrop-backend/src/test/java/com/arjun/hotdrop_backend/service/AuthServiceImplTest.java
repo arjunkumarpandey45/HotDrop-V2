@@ -417,6 +417,9 @@ class AuthServiceImplTest {
             AuthResultDto result = authService.login(request);
 
             assertThat(result).isNotNull();
+            assertThat(result.getAccessToken()).isEqualTo("sample_access_jwt");
+            assertThat(result.getRefreshToken()).isEqualTo("sample_refresh_token");
+            assertThat(result.getLoginResponse().getId()).isEqualTo(sampleUser.getId());
             assertThat(sampleUser.getLastLoginAt()).isNotNull();
             verify(userRepo).save(sampleUser);
         }
@@ -451,6 +454,9 @@ class AuthServiceImplTest {
             AuthResultDto result = authService.login(request);
 
             assertThat(result).isNotNull();
+            assertThat(result.getAccessToken()).isEqualTo("sample_access_jwt");
+            assertThat(result.getRefreshToken()).isEqualTo("sample_refresh_token");
+            assertThat(result.getLoginResponse().getId()).isEqualTo(sampleUser.getId());
             assertThat(sampleUser.getLastLoginAt()).isNotNull();
             verify(userRepo).save(sampleUser);
         }

@@ -1,7 +1,8 @@
 import axios from "axios";
 import { showRateLimitToast, showBannedToast } from "../toast/Toast";
 
-const URL = import.meta.env.VITE_BACKEND_URL;
+const rawBackendUrl = import.meta.env.VITE_BACKEND_URL || "";
+const URL = rawBackendUrl.endsWith("/") ? rawBackendUrl.slice(0, -1) : rawBackendUrl;
 
 const API = axios.create({
   baseURL: URL,
@@ -122,15 +123,20 @@ API.interceptors.response.use(
         const refreshRes = await API.post("/auth/refresh");
 
         console.log("Token refreshed successfully.");
-        processQueue(null, refreshRes);
         isRefreshing = false;
+        processQueue(null, refreshRes);
 
         return API(originalRequest);
       } catch (refreshError) {
         console.warn("Refresh token expired or invalid.");
-        processQueue(refreshError, null);
         isRefreshing = false;
+        processQueue(refreshError, null);
+        if (refreshError.response?.status === 401 && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("hotdrop:session-expired"));
+        }
         throw refreshError;
+      } finally {
+        isRefreshing = false;
       }
     }
 

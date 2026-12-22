@@ -122,6 +122,30 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("BadCredentialsException on /auth/refresh preserves refresh error message while /auth/login stays generic")
+    void handleBadCredentials_RefreshVsLoginMessage() {
+        MockHttpServletRequest refreshReq = new MockHttpServletRequest();
+        refreshReq.setRequestURI("/auth/refresh");
+        ResponseEntity<ApiErrorResponseDto> refreshRes = exceptionHandler.handleBadCredentials(
+                new org.springframework.security.authentication.BadCredentialsException("Refresh token not found or invalid."),
+                refreshReq
+        );
+        assertThat(refreshRes.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(refreshRes.getBody()).isNotNull();
+        assertThat(refreshRes.getBody().getMessage()).isEqualTo("Refresh token not found or invalid.");
+
+        MockHttpServletRequest loginReq = new MockHttpServletRequest();
+        loginReq.setRequestURI("/auth/login");
+        ResponseEntity<ApiErrorResponseDto> loginRes = exceptionHandler.handleBadCredentials(
+                new org.springframework.security.authentication.BadCredentialsException("Wrong password"),
+                loginReq
+        );
+        assertThat(loginRes.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(loginRes.getBody()).isNotNull();
+        assertThat(loginRes.getBody().getMessage()).isEqualTo("Invalid HotDrop ID, email, or password.");
+    }
+
+    @Test
     @DisplayName("RateLimitExceededException should return 429 TOO_MANY_REQUESTS")
     void handleRateLimitExceeded_Returns429TooManyRequests() {
         RateLimitExceededException ex = new RateLimitExceededException("Rate limit exceeded. Please wait.");

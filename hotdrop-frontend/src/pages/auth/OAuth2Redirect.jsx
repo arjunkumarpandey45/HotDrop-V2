@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Lock, Eye, EyeOff, Loader2, Link2, ShieldCheck, ArrowRight } from "lucide-react";
 import api from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useFeedStore } from "../../store/useFeedStore";
 import { showErrorToast, showSuccessToast, showBannedToast } from "../../toast/Toast";
 
 const OAuth2Redirect = () => {
@@ -73,6 +74,7 @@ const OAuth2Redirect = () => {
 
           if (userData) {
             setUser(userData);
+            useFeedStore.getState().resetFeed();
             if (typeof checkAuth === "function") {
               await checkAuth(true);
             }
@@ -137,8 +139,9 @@ const OAuth2Redirect = () => {
       const userData = res.data?.data || res.data;
       if (userData) {
         setUser(userData);
+        useFeedStore.getState().resetFeed();
         if (typeof checkAuth === "function") {
-          await checkAuth();
+          await checkAuth(true);
         }
         showSuccessToast(
           "Account Linked Successfully",

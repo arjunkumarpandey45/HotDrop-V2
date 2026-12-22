@@ -133,9 +133,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponseDto> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request) {
 
-        log.warn("Login failed at [{}]: {}", request.getRequestURI(), ex.getMessage());
+        log.warn("Authentication failed at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
-        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.UNAUTHORIZED.value(), HttpStatus.UNAUTHORIZED.getReasonPhrase(), "Invalid HotDrop ID, email, or password.", request.getRequestURI(), getRequestId());
+        String message = (request.getRequestURI() != null && request.getRequestURI().contains("/auth/refresh"))
+                && ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : "Invalid HotDrop ID, email, or password.";
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.UNAUTHORIZED.value(), HttpStatus.UNAUTHORIZED.getReasonPhrase(), message, request.getRequestURI(), getRequestId());
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
     }

@@ -280,8 +280,6 @@ private final RefreshTokenService refreshTokenService;
 
         LoginResponseDto responseDto = authMapper.toLoginResponseDto(user.getHotdropId(), user.getEmail(), roles);
         responseDto.setId(user.getId());
-        responseDto.setAccessToken(accessToken);
-        responseDto.setRefreshToken(refreshToken.getToken());
         log.info("User {} logged in successfully.", user.getHotdropId());
         return authMapper.toAuthResultDto(accessToken, refreshToken.getToken(), responseDto);
     }
