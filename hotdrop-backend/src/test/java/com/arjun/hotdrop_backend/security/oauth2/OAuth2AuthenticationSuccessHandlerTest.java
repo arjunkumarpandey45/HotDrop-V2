@@ -167,7 +167,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .contains("action=link_required")
                 .contains("provider=google")
                 .contains("email=john@example.com")
-                .contains("token=link-token-google");
+                .doesNotContain("token=");
 
         assertThat(response.getCookie("oauth2_link_token")).isNotNull();
         assertThat(response.getCookie("oauth2_link_token").getValue()).isEqualTo("link-token-google");
@@ -280,7 +280,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .contains("action=link_required")
                 .contains("provider=github")
                 .contains("email=octo@github.com")
-                .contains("token=link-token-github");
+                .doesNotContain("token=");
 
         assertThat(response.getCookie("oauth2_link_token")).isNotNull();
         assertThat(response.getCookie("oauth2_link_token").getValue()).isEqualTo("link-token-github");

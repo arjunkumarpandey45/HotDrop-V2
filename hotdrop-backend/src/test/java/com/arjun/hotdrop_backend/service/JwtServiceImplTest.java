@@ -94,6 +94,37 @@ class JwtServiceImplTest {
         }
 
         @Test
+        @DisplayName("validateJwtToken should reject tokens with wrong issuer, audience, or signature")
+        void validateJwtToken_WrongIssuerAudienceOrSignature_ReturnsFalse() {
+            javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+                    io.jsonwebtoken.io.Decoders.BASE64.decode(TEST_SECRET)
+            );
+            String wrongIssuer = io.jsonwebtoken.Jwts.builder()
+                    .subject("test_dev")
+                    .issuer("other-issuer")
+                    .audience().add("hotdrop-app").and()
+                    .claim("purpose", "ACCESS_TOKEN")
+                    .expiration(new java.util.Date(System.currentTimeMillis() + 60_000))
+                    .signWith(key)
+                    .compact();
+            String wrongAudience = io.jsonwebtoken.Jwts.builder()
+                    .subject("test_dev")
+                    .issuer("hotdrop-backend")
+                    .audience().add("other-app").and()
+                    .claim("purpose", "ACCESS_TOKEN")
+                    .expiration(new java.util.Date(System.currentTimeMillis() + 60_000))
+                    .signWith(key)
+                    .compact();
+
+            assertThat(jwtService.validateJwtToken(wrongIssuer)).isFalse();
+            assertThat(jwtService.validateJwtToken(wrongAudience)).isFalse();
+
+            String valid = jwtService.generateTokenFromHotdropId("test_dev");
+            String tampered = valid.substring(0, valid.length() - 4) + "abcd";
+            assertThat(jwtService.validateJwtToken(tampered)).isFalse();
+        }
+
+        @Test
         @DisplayName("extractHotdropId should throw JwtException when given an email verification token")
         void extractHotdropId_WrongPurpose_ThrowsJwtException() {
             String emailToken = jwtService.generateEmailVerificationToken("test@hotdrop.io");

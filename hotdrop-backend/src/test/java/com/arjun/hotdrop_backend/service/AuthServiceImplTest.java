@@ -6,6 +6,7 @@ import com.arjun.hotdrop_backend.entity.RefreshToken;
 import com.arjun.hotdrop_backend.entity.Role;
 import com.arjun.hotdrop_backend.entity.User;
 import com.arjun.hotdrop_backend.enums.RoleType;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
 import com.arjun.hotdrop_backend.mapper.AuthMapper;
 import com.arjun.hotdrop_backend.mapper.UserMapper;
@@ -507,7 +508,7 @@ class AuthServiceImplTest {
             when(userRepo.findByHotdropId("test_dev")).thenReturn(Optional.of(sampleUser));
 
             assertThatThrownBy(() -> authService.login(request))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isInstanceOf(AccountBannedException.class)
                     .hasMessageContaining("Your account has been banned.");
 
             verifyNoInteractions(authenticationManager);
@@ -540,7 +541,7 @@ class AuthServiceImplTest {
 
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(BadCredentialsException.class)
-                    .hasMessageContaining("This account uses social login (Google/GitHub). Please sign in with your social provider.");
+                    .hasMessageContaining("This account uses social login. Please sign in with Google or GitHub.");
 
             verify(authenticationManager, never()).authenticate(any());
         }
@@ -558,7 +559,7 @@ class AuthServiceImplTest {
 
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(BadCredentialsException.class)
-                    .hasMessageContaining("This account uses social login (Google/GitHub). Please sign in with your social provider.");
+                    .hasMessageContaining("This account uses social login. Please sign in with Google or GitHub.");
 
             verify(authenticationManager, never()).authenticate(any());
         }
@@ -653,6 +654,7 @@ class AuthServiceImplTest {
             assertThat(sampleUser.getPassword()).isEqualTo("new_encoded_password");
             verify(userRepo).save(sampleUser);
             verify(otpVerificationRepo).delete(activeOtp);
+            verify(refreshTokenService).revokeAllForUser(sampleUser);
         }
 
         @Test
@@ -744,23 +746,17 @@ class AuthServiceImplTest {
     class LogoutTests {
 
         @Test
-        @DisplayName("Should strip Bearer prefix, blacklist access token, and delete refresh token")
+        @DisplayName("Should strip Bearer prefix, blacklist access token, and revoke refresh token")
         void logout_Success() {
             String rawAccessToken = "Bearer mock_access_token";
             String rawRefreshToken = "mock_refresh_token";
 
             when(jwtService.getRemainingExpirationTime("mock_access_token")).thenReturn(60000L);
 
-            RefreshToken tokenEntity = RefreshToken.builder()
-                    .token(rawRefreshToken)
-                    .user(sampleUser)
-                    .build();
-            when(refreshTokenRepo.findByToken(rawRefreshToken)).thenReturn(Optional.of(tokenEntity));
-
             authService.logout(rawAccessToken, rawRefreshToken);
 
             verify(tokenBlacklistService).blacklistToken("mock_access_token", 60000L);
-            verify(refreshTokenRepo).delete(tokenEntity);
+            verify(refreshTokenService).revokeByRawToken(rawRefreshToken);
         }
 
         @Test
@@ -779,11 +775,10 @@ class AuthServiceImplTest {
         @DisplayName("Should complete logout smoothly even if refresh token does not exist in database")
         void logout_RefreshTokenNotFound_CompletesSilently() {
             String rawRefreshToken = "non_existent_refresh_token";
-            when(refreshTokenRepo.findByToken(rawRefreshToken)).thenReturn(Optional.empty());
 
             authService.logout(null, rawRefreshToken);
 
-            verify(refreshTokenRepo, never()).delete(any(RefreshToken.class));
+            verify(refreshTokenService).revokeByRawToken(rawRefreshToken);
         }
 
         @Test
@@ -792,7 +787,7 @@ class AuthServiceImplTest {
             authService.logout(null, "");
 
             verifyNoInteractions(tokenBlacklistService);
-            verifyNoInteractions(refreshTokenRepo);
+            verifyNoInteractions(refreshTokenService);
         }
     }
 
@@ -821,6 +816,7 @@ class AuthServiceImplTest {
 
             assertThat(oauthUser.getPassword()).isEqualTo("encodedSecretHash");
             verify(userRepo).save(oauthUser);
+            verify(refreshTokenService).revokeAllForUser(oauthUser);
         }
 
         @Test
@@ -914,6 +910,7 @@ class AuthServiceImplTest {
 
             assertThat(user.getPassword()).isEqualTo("newEncodedHash");
             verify(userRepo).save(user);
+            verify(refreshTokenService).revokeAllForUser(user);
         }
 
         @Test

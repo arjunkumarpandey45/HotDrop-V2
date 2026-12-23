@@ -4,6 +4,7 @@ import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.RefreshToken;
 import com.arjun.hotdrop_backend.entity.User;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.service.AuthService;
@@ -38,6 +39,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -123,8 +125,8 @@ class AuthControllerTest {
                 .andExpect(cookie().value("refreshToken", "refresh-token-456"))
                 .andExpect(cookie().secure("refreshToken", false))
                 .andExpect(cookie().httpOnly("refreshToken", true))
-                .andExpect(cookie().maxAge("refreshToken", 30 * 24 * 60 * 60))
-                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(cookie().maxAge("refreshToken", 7 * 24 * 60 * 60))
+                .andExpect(cookie().path("refreshToken", "/auth"))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
                 .andExpect(jsonPath("$.hotdropId").value("johndoe"))
                 .andExpect(jsonPath("$.email").value("john@example.com"))
@@ -203,8 +205,8 @@ class AuthControllerTest {
                 .andExpect(cookie().value("refreshToken", "new-refresh-token-789"))
                 .andExpect(cookie().secure("refreshToken", false))
                 .andExpect(cookie().httpOnly("refreshToken", true))
-                .andExpect(cookie().maxAge("refreshToken", 30 * 24 * 60 * 60))
-                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(cookie().maxAge("refreshToken", 7 * 24 * 60 * 60))
+                .andExpect(cookie().path("refreshToken", "/auth"))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
                 .andExpect(jsonPath("$.message").value("Token refreshed successfully."));
 
@@ -340,7 +342,7 @@ class AuthControllerTest {
                 .andExpect(cookie().maxAge("refreshToken", 0))
                 .andExpect(cookie().secure("refreshToken", false))
                 .andExpect(cookie().httpOnly("refreshToken", true))
-                .andExpect(cookie().path("refreshToken", "/"))
+                .andExpect(cookie().path("refreshToken", "/auth"))
                 .andExpect(content().string("Logged out successfully"));
 
         verify(authService).logout("token-to-clear", "refresh-to-clear");
@@ -574,5 +576,76 @@ class AuthControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verify(authService).changePassword(eq("johndoe"), any(ChangePasswordRequestDto.class));
+    }
+
+    @Test
+    @DisplayName("POST /auth/change-password with wrong current password preserves specific error message")
+    void testChangePassword_BadCredentials_PreservesMessage() throws Exception {
+        authenticateAs("johndoe");
+
+        ChangePasswordRequestDto requestDto = ChangePasswordRequestDto.builder()
+                .currentPassword("WrongPass123")
+                .newPassword("NewPass123")
+                .confirmPassword("NewPass123")
+                .build();
+
+        doThrow(new BadCredentialsException("Current password is incorrect."))
+                .when(authService).changePassword(eq("johndoe"), any(ChangePasswordRequestDto.class));
+
+        mockMvc.perform(post("/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Current password is incorrect."));
+    }
+
+    @Test
+    @DisplayName("POST /auth/refresh for banned user returns 403 Forbidden with ACCOUNT_BANNED errorCode")
+    void testRefreshToken_BannedUser_Returns403() throws Exception {
+        when(refreshTokenService.verifyAndRotate("banned-refresh-token"))
+                .thenThrow(new AccountBannedException("Your account has been banned."));
+
+        mockMvc.perform(post("/auth/refresh")
+                        .cookie(new Cookie("refreshToken", "banned-refresh-token")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BANNED"))
+                .andExpect(jsonPath("$.message").value("Your account has been banned."));
+    }
+
+    @Test
+    @DisplayName("POST /auth/logout with Authorization Bearer header passes token to authService.logout")
+    void testLogout_WithBearerHeader_BlacklistsToken() throws Exception {
+        mockMvc.perform(post("/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer bearer-access-token")
+                        .cookie(new Cookie("refreshToken", "refresh-123")))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Logged out successfully"));
+
+        verify(authService).logout("bearer-access-token", "refresh-123");
+    }
+
+    @Test
+    @DisplayName("POST /auth/logout-all revokes all sessions and clears auth cookies")
+    void testLogoutAll_Authenticated_Success() throws Exception {
+        authenticateAs("johndoe");
+
+        mockMvc.perform(post("/auth/logout-all")
+                        .cookie(new Cookie("accessToken", "access-123")))
+                .andExpect(status().isOk())
+                .andExpect(cookie().maxAge("accessToken", 0))
+                .andExpect(cookie().maxAge("refreshToken", 0))
+                .andExpect(cookie().path("refreshToken", "/auth"))
+                .andExpect(jsonPath("$.message").value("Logged out from all devices successfully."));
+
+        verify(authService).logoutAll("johndoe", "access-123");
+    }
+
+    @Test
+    @DisplayName("GET /auth/csrf returns csrfToken JSON")
+    void testGetCsrfToken_ReturnsToken() throws Exception {
+        mockMvc.perform(get("/auth/csrf"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.csrfToken").isNotEmpty());
     }
 }

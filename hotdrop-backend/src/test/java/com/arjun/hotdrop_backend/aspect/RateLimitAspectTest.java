@@ -167,4 +167,31 @@ class RateLimitAspectTest {
         request2.setRemoteAddr("::1");
         assertThat(RateLimitAspect.getClientIp(request2)).isEqualTo("127.0.0.1");
     }
+
+    @Test
+    @DisplayName("Client IP extraction: Direct public remoteAddr must ignore spoofed X-Forwarded-For and X-Real-IP")
+    void getClientIp_PublicRemoteAddr_IgnoresSpoofedHeaders() {
+        request.setRemoteAddr("198.51.100.22");
+        request.addHeader("X-Forwarded-For", "1.2.3.4");
+        request.addHeader("X-Real-IP", "5.6.7.8");
+
+        assertThat(RateLimitAspect.getClientIp(request)).isEqualTo("198.51.100.22");
+    }
+
+    @Test
+    @DisplayName("failOpen=true falls back to local in-memory bucket when Redis is unavailable")
+    void enforceRateLimit_FailOpenTrue_UsesLocalFallbackWhenRedisDown() throws Throwable {
+        when(rateLimited.failOpen()).thenReturn(true);
+        when(rateLimited.capacity()).thenReturn(2);
+        when(rateLimited.refillTokens()).thenReturn(2);
+        when(rateLimited.refillDurationSeconds()).thenReturn(60);
+        when(rateLimiterService.tryConsume(anyString(), anyInt(), anyInt(), anyInt()))
+                .thenThrow(new RateLimiterUnavailableException("Redis down"));
+        when(joinPoint.proceed()).thenReturn("OK");
+
+        assertThat(rateLimitAspect.enforceRateLimit(joinPoint, rateLimited)).isEqualTo("OK");
+        assertThat(rateLimitAspect.enforceRateLimit(joinPoint, rateLimited)).isEqualTo("OK");
+        assertThatThrownBy(() -> rateLimitAspect.enforceRateLimit(joinPoint, rateLimited))
+                .isInstanceOf(RateLimitExceededException.class);
+    }
 }

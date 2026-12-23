@@ -135,13 +135,25 @@ class TokenBlacklistServiceImplTest {
         }
 
         @Test
-        @DisplayName("Should fail open and return false when Redis throws exception")
+        @DisplayName("Should fail open and return false when Redis throws exception and token was not locally blacklisted")
         void isTokenBlacklisted_RedisThrowsException_FailsOpenReturnsFalse() {
             when(redisTemplate.hasKey(expectedKey)).thenThrow(new RuntimeException("Redis cluster unavailable"));
 
             boolean result = tokenBlacklistService.isTokenBlacklisted(sampleToken);
 
             assertThat(result).isFalse();
+        }
+
+        @Test
+        @DisplayName("Should still reject token via local fallback cache when Redis is unavailable during logout and check")
+        void isTokenBlacklisted_BlacklistedWhileRedisDown_StillReturnsTrue() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            doThrow(new RuntimeException("Redis down"))
+                    .when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+
+            tokenBlacklistService.blacklistToken(sampleToken, 300000L);
+
+            assertThat(tokenBlacklistService.isTokenBlacklisted(sampleToken)).isTrue();
         }
     }
 }

@@ -4,12 +4,15 @@ import com.arjun.hotdrop_backend.dto.ApiResponse;
 import com.arjun.hotdrop_backend.dto.MeResponseDto;
 import com.arjun.hotdrop_backend.dto.ProfileUpdateRequestDto;
 import com.arjun.hotdrop_backend.dto.UserResponseDto;
+import com.arjun.hotdrop_backend.entity.RefreshToken;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.service.UserService;
 import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.service.RefreshTokenService;
+import com.arjun.hotdrop_backend.service.TokenBlacklistService;
 import com.arjun.hotdrop_backend.config.CookieProperties;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -380,5 +384,45 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.statusCode").value(401));
 
         verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("PUT /users/update-profile changing hotdropId revokes old refresh token, blacklists old access token, and sets Path=/auth refresh cookie")
+    void updateProfile_HotdropIdChanged_RevokesOldTokensAndSetsNewCookies() throws Exception {
+        authenticateAs("old_handle");
+        TokenBlacklistService blacklistService = mock(TokenBlacklistService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(userController, "tokenBlacklistService", blacklistService);
+
+        UserResponseDto responseDto = UserResponseDto.builder()
+                .id(sampleUserId)
+                .hotdropId("new_handle")
+                .build();
+
+        when(userService.updateProfileDetails(eq(null), eq("old_handle"), any(ProfileUpdateRequestDto.class)))
+                .thenReturn(responseDto);
+        when(jwtService.getRemainingExpirationTime("old-access-jwt")).thenReturn(120000L);
+        when(jwtService.generateTokenFromHotdropId("new_handle")).thenReturn("new-access-jwt");
+        when(jwtService.getJwtExpirationSeconds()).thenReturn(900L);
+        when(refreshTokenService.createRefreshToken("new_handle"))
+                .thenReturn(RefreshToken.builder().token("new-refresh-token").build());
+        when(refreshTokenService.getRefreshExpirationSeconds()).thenReturn(604800L);
+        when(cookieProperties.getSameSite()).thenReturn("Lax");
+
+        mockMvc.perform(multipartPut("/users/update-profile")
+                        .cookie(
+                                new Cookie("accessToken", "old-access-jwt"),
+                                new Cookie("refreshToken", "old-refresh-token")
+                        )
+                        .param("hotdropId", "new_handle")
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value("accessToken", "new-access-jwt"))
+                .andExpect(cookie().path("accessToken", "/"))
+                .andExpect(cookie().value("refreshToken", "new-refresh-token"))
+                .andExpect(cookie().path("refreshToken", "/auth"))
+                .andExpect(cookie().maxAge("refreshToken", 604800));
+
+        verify(blacklistService).blacklistToken("old-access-jwt", 120000L);
+        verify(refreshTokenService).revokeByRawToken("old-refresh-token");
     }
 }
