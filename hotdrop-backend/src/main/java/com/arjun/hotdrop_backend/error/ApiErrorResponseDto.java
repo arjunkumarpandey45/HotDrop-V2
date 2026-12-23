@@ -14,6 +14,7 @@ import java.util.Map;
 public class ApiErrorResponseDto {
     private int status;
     private String error;
+    private String errorCode;
     private String message;
     private LocalDateTime timestamp;
     private String requestId;

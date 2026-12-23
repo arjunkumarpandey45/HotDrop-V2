@@ -10,6 +10,7 @@ import com.arjun.hotdrop_backend.entity.Role;
 import com.arjun.hotdrop_backend.entity.User;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.enums.RoleType;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
 import com.arjun.hotdrop_backend.mapper.UserMapper;
 import com.arjun.hotdrop_backend.repository.OtpVerificationRepo;
@@ -19,7 +20,6 @@ import com.arjun.hotdrop_backend.repository.UserRepo;
 import com.arjun.hotdrop_backend.service.*;
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +29,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -49,6 +50,8 @@ public class AuthServiceImpl implements AuthService {
         String first = frontendURL.split(",")[0].trim();
         return first.endsWith("/") ? first.substring(0, first.length() - 1) : first;
     }
+    private static final int MAX_OTP_FAILED_ATTEMPTS = 5;
+
     private final UserRepo userRepo;
     private final RoleRepo roleRepo;
 private final RefreshTokenService refreshTokenService;
@@ -129,7 +132,7 @@ private final RefreshTokenService refreshTokenService;
         }
         String verificationToken = jwtService.generateEmailVerificationToken(userToSave.getEmail());
         String verificationLink = getNormalizedFrontendUrl() + "/auth/verify-email?token=" + verificationToken;
-        log.info("Created verification link for [{}]: {}", MaskUtils.maskEmail(userToSave.getEmail()), verificationLink);
+        log.info("Sending verification email to [{}]", MaskUtils.maskEmail(userToSave.getEmail()));
 
         emailService.sendVerificationEmail(
                 userToSave.getEmail(),
@@ -170,7 +173,7 @@ private final RefreshTokenService refreshTokenService;
 
         String verificationLink =
                 getNormalizedFrontendUrl() + "/auth/verify-email?token=" + token;
-        log.info("Sent verification link to [{}]: {}", MaskUtils.maskEmail(user.getEmail()), verificationLink);
+        log.info("Sending re-verification email to [{}]", MaskUtils.maskEmail(user.getEmail()));
 
         emailService.sendVerificationEmail(
                 user.getEmail(),
@@ -264,7 +267,7 @@ private final RefreshTokenService refreshTokenService;
 
         if (user.isBanned()) {
             log.warn("Login blocked: user {} is banned.", user.getHotdropId());
-            throw new IllegalStateException("Your account has been banned.");
+            throw new AccountBannedException("Your account has been banned.");
         }
 
         Authentication authentication = authenticationManager.authenticate(
@@ -287,13 +290,13 @@ private final RefreshTokenService refreshTokenService;
 
     @Override
     @Transactional
-
     public void sendForgotPasswordOtp(ForgotPasswordRequestDto request) {
-        log.info("Sending reset code to: {}", MaskUtils.maskEmail(request.getEmail()));
+        String normalizedEmail = request.getEmail() != null ? request.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+        log.info("Sending reset code to: {}", MaskUtils.maskEmail(normalizedEmail));
 
-        User user = userRepo.findByEmail(request.getEmail())
+        User user = userRepo.findByEmail(normalizedEmail)
                 .orElseThrow(() -> {
-                    log.warn("Cannot reset password: no user found with email: {}", MaskUtils.maskEmail(request.getEmail()));
+                    log.warn("Cannot reset password: no user found with email: {}", MaskUtils.maskEmail(normalizedEmail));
                     return new ResourceNotFoundException("No account registered with this email address.");
                 });
 
@@ -315,6 +318,7 @@ private final RefreshTokenService refreshTokenService;
                 .email(user.getEmail())
                 .otpHash(hashedOtp)
                 .expiryDate(expiry)
+                .failedAttempts(0)
                 .build());
 
         emailService.sendOTP(user.getEmail(), user.getFirstName(), otp);
@@ -322,49 +326,88 @@ private final RefreshTokenService refreshTokenService;
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {IllegalArgumentException.class, BadCredentialsException.class, AccountBannedException.class})
     public void resetPasswordWithOtp(ResetPasswordDto request) {
-        log.info("Resetting password for: {}", MaskUtils.maskEmail(request.getEmail()));
+        String normalizedEmail = request.getEmail() != null ? request.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+        log.info("Resetting password for: {}", MaskUtils.maskEmail(normalizedEmail));
 
-        OtpVerification otpVerification = otpVerificationRepo.findByEmail(request.getEmail())
+        OtpVerification otpVerification = otpVerificationRepo.findByEmail(normalizedEmail)
                 .orElseThrow(() -> {
-                    log.warn("Reset code not found for: {}", MaskUtils.maskEmail(request.getEmail()));
+                    log.warn("Reset code not found for: {}", MaskUtils.maskEmail(normalizedEmail));
                     return new ResourceNotFoundException("OTP session not found or invalid request.");
                 });
 
         if (otpVerification.getExpiryDate().isBefore(LocalDateTime.now())) {
             otpVerificationRepo.delete(otpVerification);
-            log.warn("Reset code expired for: {}", MaskUtils.maskEmail(request.getEmail()));
+            log.warn("Reset code expired for: {}", MaskUtils.maskEmail(normalizedEmail));
             throw new IllegalArgumentException("OTP has expired. Please request a new one.");
         }
 
         if (!passwordEncoder.matches(request.getOtp(), otpVerification.getOtpHash())) {
-            log.warn("Wrong reset code for: {}", MaskUtils.maskEmail(request.getEmail()));
+            int attempts = otpVerification.getFailedAttempts() + 1;
+            if (attempts >= MAX_OTP_FAILED_ATTEMPTS) {
+                otpVerificationRepo.delete(otpVerification);
+                log.warn("Too many failed reset attempts for: {}; invalidated OTP.", MaskUtils.maskEmail(normalizedEmail));
+                throw new IllegalArgumentException("Too many invalid OTP attempts. Please request a new OTP.");
+            }
+            otpVerification.setFailedAttempts(attempts);
+            otpVerificationRepo.save(otpVerification);
+            log.warn("Wrong reset code for: {} (attempt {})", MaskUtils.maskEmail(normalizedEmail), attempts);
             throw new IllegalArgumentException("Invalid OTP entered.");
         }
 
-        User user = userRepo.findByEmail(request.getEmail())
+        User user = userRepo.findByEmail(normalizedEmail)
                 .orElseThrow(() -> {
-                    log.warn("User not found for email: {}", MaskUtils.maskEmail(request.getEmail()));
+                    log.warn("User not found for email: {}", MaskUtils.maskEmail(normalizedEmail));
                     return new ResourceNotFoundException("User not found.");
                 });
+
+        if (user.isBanned()) {
+            otpVerificationRepo.delete(otpVerification);
+            log.warn("Password reset blocked: user {} is banned.", user.getHotdropId());
+            throw new AccountBannedException("Your account has been banned.");
+        }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepo.save(user);
 
         otpVerificationRepo.delete(otpVerification);
-        log.info("Updated password for user: {}", user.getHotdropId());
+        refreshTokenService.revokeAllForUser(user);
+        log.info("Updated password and revoked all refresh tokens for user: {}", user.getHotdropId());
     }
-@Transactional
+
+    @Transactional
+    @Override
     public void logout(String accessToken, String refreshToken) {
         log.info("Logging out user.");
 
+        blacklistAccessToken(accessToken);
 
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokenService.revokeByRawToken(refreshToken);
+        }
+
+        log.info("User logged out successfully.");
+    }
+
+    @Transactional
+    @Override
+    public void logoutAll(String hotdropId, String accessToken) {
+        log.info("Logging out all sessions for user: {}", MaskUtils.maskIdentifier(hotdropId));
+
+        blacklistAccessToken(accessToken);
+
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with hotdropId: " + hotdropId));
+        refreshTokenService.revokeAllForUser(user);
+        log.info("Logged out all sessions for user: {}", MaskUtils.maskIdentifier(hotdropId));
+    }
+
+    private void blacklistAccessToken(String accessToken) {
         if (accessToken != null && !accessToken.isBlank()) {
-
             String cleanToken = accessToken.startsWith("Bearer ")
-                    ? accessToken.substring(7)
-                    : accessToken;
+                    ? accessToken.substring(7).trim()
+                    : accessToken.trim();
 
             long remainingTtl = jwtService.getRemainingExpirationTime(cleanToken);
 
@@ -373,17 +416,6 @@ private final RefreshTokenService refreshTokenService;
                 log.info("Logged out token for {} ms.", remainingTtl);
             }
         }
-
-
-        if (refreshToken != null && !refreshToken.isEmpty()) {
-            refreshTokenRepo.findByToken(refreshToken)
-                    .ifPresent(token -> {
-                        refreshTokenRepo.delete(token);
-                        log.info("Removed refresh token for user: {}", token.getUser().getHotdropId());
-                    });
-        }
-
-        log.info("User logged out successfully.");
     }
 
     @Transactional
@@ -402,7 +434,8 @@ private final RefreshTokenService refreshTokenService;
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepo.save(user);
-        log.info("Password set successfully for user: {}", hotdropId);
+        refreshTokenService.revokeAllForUser(user);
+        log.info("Password set successfully and existing sessions revoked for user: {}", hotdropId);
     }
 
     @Transactional
@@ -425,7 +458,8 @@ private final RefreshTokenService refreshTokenService;
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepo.save(user);
-        log.info("Password changed successfully for user: {}", hotdropId);
+        refreshTokenService.revokeAllForUser(user);
+        log.info("Password changed successfully and existing sessions revoked for user: {}", hotdropId);
     }
 }
 

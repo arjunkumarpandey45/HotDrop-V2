@@ -24,11 +24,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.multipart.MultipartFile;
 import java.beans.PropertyEditorSupport;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.LockedException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -135,14 +138,38 @@ public class GlobalExceptionHandler {
 
         log.warn("Authentication failed at [{}]: {}", request.getRequestURI(), ex.getMessage());
 
-        String message = (request.getRequestURI() != null && request.getRequestURI().contains("/auth/refresh"))
-                && ex.getMessage() != null && !ex.getMessage().isBlank()
+        String uri = request.getRequestURI();
+        boolean preserveSpecificMessage = uri != null && (
+                uri.contains("/auth/refresh")
+                        || uri.contains("/auth/change-password")
+                        || uri.contains("/users/oauth2/unlink")
+        );
+
+        String message = preserveSpecificMessage && ex.getMessage() != null && !ex.getMessage().isBlank()
                 ? ex.getMessage()
                 : "Invalid HotDrop ID, email, or password.";
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.UNAUTHORIZED.value(), HttpStatus.UNAUTHORIZED.getReasonPhrase(), message, request.getRequestURI(), getRequestId());
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorResponse);
+    }
+
+    @ExceptionHandler({AccountBannedException.class, LockedException.class})
+    public ResponseEntity<ApiErrorResponseDto> handleBannedAccountException(
+            RuntimeException ex, HttpServletRequest request) {
+
+        log.warn("Banned account blocked at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                HttpStatus.FORBIDDEN.value(),
+                HttpStatus.FORBIDDEN.getReasonPhrase(),
+                "Your account has been banned.",
+                request.getRequestURI(),
+                getRequestId()
+        );
+        errorResponse.setErrorCode("ACCOUNT_BANNED");
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -187,6 +214,18 @@ public class GlobalExceptionHandler {
             IllegalStateException ex, HttpServletRequest request) {
 
         log.warn("Invalid request at [{}]: {}", request.getRequestURI(), ex.getMessage());
+
+        if (ex.getMessage() != null && ex.getMessage().toLowerCase(Locale.ROOT).contains("banned")) {
+            ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(
+                    HttpStatus.FORBIDDEN.value(),
+                    HttpStatus.FORBIDDEN.getReasonPhrase(),
+                    "Your account has been banned.",
+                    request.getRequestURI(),
+                    getRequestId()
+            );
+            errorResponse.setErrorCode("ACCOUNT_BANNED");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
+        }
 
         ApiErrorResponseDto errorResponse = errorMapper.toApiErrorResponseDto(HttpStatus.BAD_REQUEST.value(), HttpStatus.BAD_REQUEST.getReasonPhrase(), ex.getMessage(), request.getRequestURI(), getRequestId());
 

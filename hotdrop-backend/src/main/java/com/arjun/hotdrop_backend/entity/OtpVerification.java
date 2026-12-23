@@ -1,6 +1,8 @@
 package com.arjun.hotdrop_backend.entity;
+
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -23,4 +25,8 @@ public class OtpVerification {
 
     @Column(nullable = false, name = "expiry_date")
     private LocalDateTime expiryDate;
+
+    @Builder.Default
+    @Column(nullable = false, name = "failed_attempts")
+    private int failedAttempts = 0;
 }
