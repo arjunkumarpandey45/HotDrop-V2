@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import api from "../api/Api";
+import api, { hasSessionHint, setSessionHint } from "../api/Api";
 import { useFeedStore } from "./useFeedStore";
 
 let inFlightCheckAuthPromise = null;
@@ -20,8 +20,10 @@ export const useAuthStore = create((set, get) => ({
   setUser: (updatedUser) =>
     set((state) => {
       if (!updatedUser) {
+        setSessionHint(false);
         return { user: null, isLoggedIn: false, isCheckingAuth: false };
       }
+      setSessionHint(true);
       const mergedUser = state.user ? { ...state.user, ...updatedUser } : { ...updatedUser };
       const resolvedAvatar =
         updatedUser.profileImageUrl ||
@@ -85,6 +87,7 @@ export const useAuthStore = create((set, get) => ({
         isCheckingAuth: false,
         hasInitializedAuth: true,
       });
+      setSessionHint(true);
 
       useFeedStore.getState().resetFeed();
 
@@ -152,7 +155,9 @@ export const useAuthStore = create((set, get) => ({
 
     const requestPromise = (async () => {
       try {
-        const res = await api.get("/users/me");
+        const res = await api.get("/users/me", {
+          skipAuthRefresh: !force && !hasSessionHint(),
+        });
 
         const payload = res.data?.data || res.data;
         const userData = payload?.user || payload;
@@ -166,6 +171,7 @@ export const useAuthStore = create((set, get) => ({
             profilePicture: resolvedAvatar,
             posts: postsData,
           };
+          setSessionHint(true);
           set({
             user: fullUserObj,
             userPosts: postsData,
@@ -183,6 +189,7 @@ export const useAuthStore = create((set, get) => ({
           set({ isCheckingAuth: false, hasInitializedAuth: true });
           return;
         }
+        setSessionHint(false);
         set({
           user: null,
           userPosts: [],
@@ -207,6 +214,25 @@ export const useAuthStore = create((set, get) => ({
     } catch (error) {
       console.error("Logout failed:", error);
     } finally {
+      api._authUtils?.broadcastLogout();
+      useFeedStore.getState().resetFeed();
+      set({
+        user: null,
+        userPosts: [],
+        isLoggedIn: false,
+        isCheckingAuth: false,
+        hasInitializedAuth: true,
+      });
+    }
+  },
+
+  logoutAll: async () => {
+    try {
+      await api.post("/auth/logout-all");
+    } catch (error) {
+      console.error("Logout all failed:", error);
+    } finally {
+      api._authUtils?.broadcastLogout();
       useFeedStore.getState().resetFeed();
       set({
         user: null,

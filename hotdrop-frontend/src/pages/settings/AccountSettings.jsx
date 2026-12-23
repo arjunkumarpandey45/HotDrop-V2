@@ -131,6 +131,19 @@ const AccountSettings = () => {
   );
 
   useEffect(() => {
+    const clearCachedSummary = () => {
+      cachedAccountSummary = null;
+      setSummary(null);
+    };
+    window.addEventListener("hotdrop:session-expired", clearCachedSummary);
+    window.addEventListener("hotdrop:banned", clearCachedSummary);
+    return () => {
+      window.removeEventListener("hotdrop:session-expired", clearCachedSummary);
+      window.removeEventListener("hotdrop:banned", clearCachedSummary);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isCheckingAuth) {
       if (!isLoggedIn) {
         cachedAccountSummary = null;
