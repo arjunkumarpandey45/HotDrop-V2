@@ -16,24 +16,32 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
-import java.util.function.Function;
+import java.util.UUID;
+
 @Slf4j
 @Service
 public class JwtServiceImpl implements JwtService {
     private static final String CLAIM_PURPOSE = "purpose";
     private static final String PURPOSE_ACCESS = "ACCESS_TOKEN";
     private static final String PURPOSE_VERIFICATION = "EMAIL_VERIFICATION";
+    private static final String ISSUER = "hotdrop-backend";
+    private static final String AUDIENCE = "hotdrop-app";
+
     @Value("${SECRET_KEY}")
     private String secretKey;
 
     @Value("${app.jwt.email-verification-expiration-ms}")
     private long emailTokenExpirationMs;
+
     @Value("${app.jwt.jwt-expiration-ms}")
     private long jwtExpirationMs;
+
     private Claims extractAllClaims(String token) {
         try {
             return Jwts.parser()
                     .verifyWith(getSignInKey())
+                    .requireIssuer(ISSUER)
+                    .requireAudience(AUDIENCE)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
@@ -45,7 +53,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String extractHotdropId(String token) {
-        log.info("Getting username from token.");
+        log.debug("Getting username from token.");
         Claims claims = extractAllClaims(token);
         if (!PURPOSE_ACCESS.equals(claims.get(CLAIM_PURPOSE))) {
             throw new JwtException("Token is not a valid access token");
@@ -55,7 +63,7 @@ public class JwtServiceImpl implements JwtService {
 
     @Override
     public String getEmailFromToken(String token) {
-        log.info("Getting email from token.");
+        log.debug("Getting email from token.");
         try {
             Claims claims = extractAllClaims(token);
             if (!PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
@@ -64,26 +72,35 @@ public class JwtServiceImpl implements JwtService {
             return claims.getSubject();
         } catch (ExpiredJwtException e) {
             Claims claims = e.getClaims();
-            if (claims != null && PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
+            if (claims != null
+                    && ISSUER.equals(claims.getIssuer())
+                    && claims.getAudience() != null && claims.getAudience().contains(AUDIENCE)
+                    && PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))) {
                 return claims.getSubject();
             }
             throw e;
         }
     }
 
+    @Override
     public String generateEmailVerificationToken(String email) {
         log.info("Creating verification token for: {}", MaskUtils.maskEmail(email));
+        Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .audience().add(AUDIENCE).and()
                 .subject(email)
-                .claim("purpose", "EMAIL_VERIFICATION")
-                .issuedAt(new Date())
-                .expiration(new Date((new Date()).getTime() + emailTokenExpirationMs))
+                .claim(CLAIM_PURPOSE, PURPOSE_VERIFICATION)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + emailTokenExpirationMs))
                 .signWith(getSignInKey())
                 .compact();
     }
 
+    @Override
     public boolean validateEmailToken(String token) {
-        log.info("Checking verification token.");
+        log.debug("Checking verification token.");
         try {
             Claims claims = extractAllClaims(token);
             boolean isValid = PURPOSE_VERIFICATION.equals(claims.get(CLAIM_PURPOSE))
@@ -98,6 +115,7 @@ public class JwtServiceImpl implements JwtService {
         }
     }
 
+    @Override
     public boolean validateJwtToken(String authToken) {
         try {
             Claims claims = extractAllClaims(authToken);
@@ -109,13 +127,18 @@ public class JwtServiceImpl implements JwtService {
         }
     }
 
+    @Override
     public String generateTokenFromHotdropId(String hotdropId) {
-        log.info("Creating token for user: {}", hotdropId);
+        log.info("Creating token for user: {}", MaskUtils.maskIdentifier(hotdropId));
+        Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .audience().add(AUDIENCE).and()
                 .subject(hotdropId)
                 .claim(CLAIM_PURPOSE, PURPOSE_ACCESS)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + jwtExpirationMs))
                 .signWith(getSignInKey())
                 .compact();
     }
@@ -130,11 +153,11 @@ public class JwtServiceImpl implements JwtService {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         return Keys.hmacShaKeyFor(keyBytes);
     }
+
     @Override
     public long getRemainingExpirationTime(String token) {
-        log.info("Checking how long the token is valid for.");
+        log.debug("Checking how long the token is valid for.");
         try {
-
             Claims claims = extractAllClaims(token);
             long diff = claims.getExpiration().getTime() - System.currentTimeMillis();
             return Math.max(0, diff);
@@ -142,5 +165,10 @@ public class JwtServiceImpl implements JwtService {
             log.warn("Token has already expired: {}", e.getMessage());
             return 0;
         }
+    }
+
+    @Override
+    public long getJwtExpirationSeconds() {
+        return jwtExpirationMs > 0 ? Math.max(1L, jwtExpirationMs / 1000L) : 15L * 60;
     }
 }

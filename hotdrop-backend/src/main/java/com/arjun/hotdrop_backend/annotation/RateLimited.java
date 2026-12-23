@@ -11,4 +11,5 @@ public @interface RateLimited {
     int capacity() default 10;
     int refillTokens() default 10;
     int refillDurationSeconds() default 60;
+    boolean failOpen() default false;
 }

@@ -4,6 +4,7 @@ import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfo;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfoFactory;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
+import com.arjun.hotdrop_backend.utils.MaskUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -126,7 +127,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
         if (verifiedEmail != null && !verifiedEmail.isBlank()) {
             attributes.put("email", verifiedEmail);
-            log.info("Got verified email for GitHub user: {}", verifiedEmail);
+            log.info("Got verified email for GitHub user: {}", MaskUtils.maskEmail(verifiedEmail));
         } else {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("unverified_github_email"),

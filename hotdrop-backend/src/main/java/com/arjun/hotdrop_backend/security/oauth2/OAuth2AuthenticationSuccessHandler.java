@@ -5,6 +5,7 @@ import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfo;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfoFactory;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
+import com.arjun.hotdrop_backend.utils.MaskUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -117,11 +118,10 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                     .queryParam("action", "link_required")
                     .queryParam("provider", provider.name().toLowerCase(Locale.ROOT))
                     .queryParam("email", customOAuth2User.getOAuth2UserInfo().getEmail())
-                    .queryParam("token", token)
                     .build().toUriString();
 
             log.info("Account link required for {}. Redirecting to confirmation.",
-                    customOAuth2User.getOAuth2UserInfo().getEmail());
+                    MaskUtils.maskEmail(customOAuth2User.getOAuth2UserInfo().getEmail()));
         }
 
         clearAuthenticationAttributes(request, response);

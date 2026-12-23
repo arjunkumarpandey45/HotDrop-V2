@@ -7,6 +7,10 @@ import com.arjun.hotdrop_backend.config.CookieProperties;
 import com.arjun.hotdrop_backend.entity.RefreshToken;
 import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.service.RefreshTokenService;
+import com.arjun.hotdrop_backend.service.TokenBlacklistService;
+import com.arjun.hotdrop_backend.utils.CookieUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 
@@ -43,6 +47,8 @@ public class UserController {
    private final JwtService jwtService;
    private final RefreshTokenService refreshTokenService;
    private final CookieProperties cookieProperties;
+   @Autowired(required = false)
+   private TokenBlacklistService tokenBlacklistService;
 
    @InitBinder
    public void initBinder(WebDataBinder binder) {
@@ -131,8 +137,9 @@ public class UserController {
    )
    public ResponseEntity<ApiResponse<UserResponseDto>> updateCurrentUserProfile(
            @Valid @ModelAttribute ProfileUpdateRequestDto requestDto,
-           @AuthenticationPrincipal UserDetails userDetails) {
-      return processProfileUpdate(null, requestDto, userDetails);
+           @AuthenticationPrincipal UserDetails userDetails,
+           HttpServletRequest request) {
+      return processProfileUpdate(null, requestDto, userDetails, request);
    }
 
    @Operation(
@@ -148,14 +155,16 @@ public class UserController {
            @Parameter(description = "User ID (must match the authenticated user)", required = true)
            @PathVariable UUID userIdFromParams,
            @Valid @ModelAttribute ProfileUpdateRequestDto requestDto,
-           @AuthenticationPrincipal UserDetails userDetails) {
-      return processProfileUpdate(userIdFromParams, requestDto, userDetails);
+           @AuthenticationPrincipal UserDetails userDetails,
+           HttpServletRequest request) {
+      return processProfileUpdate(userIdFromParams, requestDto, userDetails, request);
    }
 
    private ResponseEntity<ApiResponse<UserResponseDto>> processProfileUpdate(
             UUID userIdFromParams,
             ProfileUpdateRequestDto requestDto,
-            UserDetails userDetails) {
+            UserDetails userDetails,
+            HttpServletRequest request) {
        if (userDetails == null) {
           log.warn("Cannot update profile: user is not authenticated or token missing.");
           return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
@@ -177,28 +186,31 @@ public class UserController {
        var responseBuilder = ResponseEntity.ok();
 
        if (hotdropIdChanged && jwtService != null && refreshTokenService != null && cookieProperties != null) {
-          log.info("Hotdrop ID changed from {} to {}. Generating new tokens.",
+          log.info("Hotdrop ID changed from {} to {}. Rotating tokens.",
                   MaskUtils.maskIdentifier(currentHotdropId), MaskUtils.maskIdentifier(newHotdropId));
 
           try {
+             String oldAccessToken = CookieUtils.extractAccessToken(request, null, null);
+             if (oldAccessToken != null && !oldAccessToken.isBlank() && tokenBlacklistService != null) {
+                long remainingTtl = jwtService.getRemainingExpirationTime(oldAccessToken);
+                if (remainingTtl > 0) {
+                   tokenBlacklistService.blacklistToken(oldAccessToken, remainingTtl);
+                }
+             }
+             String oldRefreshToken = CookieUtils.extractCookie(request, CookieUtils.REFRESH_TOKEN_COOKIE);
+             if (oldRefreshToken != null && !oldRefreshToken.isBlank()) {
+                refreshTokenService.revokeByRawToken(oldRefreshToken);
+             }
+
              String newAccessToken = jwtService.generateTokenFromHotdropId(newHotdropId);
              RefreshToken newRefreshToken = refreshTokenService.createRefreshToken(newHotdropId);
+             boolean secure = CookieUtils.resolveIsSecure(cookieProperties, request);
 
-             ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
-                     .httpOnly(true)
-                     .secure(cookieProperties.isSecure())
-                     .path("/")
-                     .maxAge(15 * 60)
-                     .sameSite(cookieProperties.getSameSite())
-                     .build();
+             ResponseCookie newAccessCookie = CookieUtils.buildAccessTokenCookie(
+                     newAccessToken, jwtService.getJwtExpirationSeconds(), secure, cookieProperties);
 
-             ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken.getToken())
-                     .httpOnly(true)
-                     .secure(cookieProperties.isSecure())
-                     .path("/")
-                     .maxAge(30 * 24 * 60 * 60)
-                     .sameSite(cookieProperties.getSameSite())
-                     .build();
+             ResponseCookie newRefreshCookie = CookieUtils.buildRefreshTokenCookie(
+                     newRefreshToken.getToken(), refreshTokenService.getRefreshExpirationSeconds(), secure, cookieProperties);
 
              responseBuilder.header(HttpHeaders.SET_COOKIE, newAccessCookie.toString());
              responseBuilder.header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString());

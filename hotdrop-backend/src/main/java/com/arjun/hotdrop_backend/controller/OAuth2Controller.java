@@ -9,7 +9,9 @@ import com.arjun.hotdrop_backend.dto.OAuthExchangeRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthLinkRequestDto;
 import com.arjun.hotdrop_backend.dto.OAuthUnlinkRequestDto;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
+import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
+import com.arjun.hotdrop_backend.service.RefreshTokenService;
 import com.arjun.hotdrop_backend.utils.CookieUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +36,8 @@ public class OAuth2Controller {
 
     private final OAuth2AccountService oAuth2AccountService;
     private final CookieProperties cookieProperties;
+    private JwtService jwtService;
+    private RefreshTokenService refreshTokenService;
 
     @Value("${FRONTEND_URL:http://localhost:5173}")
     private String frontendUrl;
@@ -46,6 +50,12 @@ public class OAuth2Controller {
 
     public OAuth2Controller(OAuth2AccountService oAuth2AccountService) {
         this(oAuth2AccountService, new CookieProperties());
+    }
+
+    @Autowired(required = false)
+    public void setTokenExpirationServices(JwtService jwtService, RefreshTokenService refreshTokenService) {
+        this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     private boolean isSecure(HttpServletRequest request) {
@@ -128,21 +138,14 @@ public class OAuth2Controller {
 
     private ResponseEntity<LoginResponseDto> buildAuthResponse(AuthResultDto authResult, boolean secure) {
         boolean effectiveSecure = secure || (cookieProperties != null && cookieProperties.isSecure());
-        ResponseCookie accessCookie = ResponseCookie.from("accessToken", authResult.getAccessToken())
-                .httpOnly(true)
-                .secure(effectiveSecure)
-                .path("/")
-                .maxAge(15 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        long accessMaxAge = jwtService != null ? jwtService.getJwtExpirationSeconds() : CookieUtils.DEFAULT_ACCESS_MAX_AGE_SECONDS;
+        long refreshMaxAge = refreshTokenService != null ? refreshTokenService.getRefreshExpirationSeconds() : CookieUtils.DEFAULT_REFRESH_MAX_AGE_SECONDS;
 
-        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", authResult.getRefreshToken())
-                .httpOnly(true)
-                .secure(effectiveSecure)
-                .path("/")
-                .maxAge(30 * 24 * 60 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie accessCookie = CookieUtils.buildAccessTokenCookie(
+                authResult.getAccessToken(), accessMaxAge, effectiveSecure, cookieProperties);
+
+        ResponseCookie refreshCookie = CookieUtils.buildRefreshTokenCookie(
+                authResult.getRefreshToken(), refreshMaxAge, effectiveSecure, cookieProperties);
 
         log.info("User {} logged in with OAuth.", authResult.getLoginResponse().getHotdropId());
 

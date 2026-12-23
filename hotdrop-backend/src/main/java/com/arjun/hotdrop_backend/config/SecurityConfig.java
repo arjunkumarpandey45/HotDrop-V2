@@ -1,8 +1,9 @@
 package com.arjun.hotdrop_backend.config;
 
+import com.arjun.hotdrop_backend.filter.CsrfProtectionFilter;
 import com.arjun.hotdrop_backend.filter.JwtAuthenticationFilter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,13 +23,15 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Configuration
 @EnableWebSecurity
-@RequiredArgsConstructor
 public class SecurityConfig {
     @Value("${FRONTEND_URL:http://localhost:5173}")
     private String frontendURL;
@@ -38,6 +41,37 @@ public class SecurityConfig {
     private final com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
     private final com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler;
     private final com.arjun.hotdrop_backend.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository cookieAuthorizationRequestRepository;
+    private final CsrfProtectionFilter csrfProtectionFilter;
+
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            com.arjun.hotdrop_backend.security.oauth2.CustomOAuth2UserService customOAuth2UserService,
+            com.arjun.hotdrop_backend.security.oauth2.CustomOidcUserService customOidcUserService,
+            com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler,
+            com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler,
+            com.arjun.hotdrop_backend.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository cookieAuthorizationRequestRepository) {
+        this(jwtAuthenticationFilter, customOAuth2UserService, customOidcUserService,
+                oAuth2AuthenticationSuccessHandler, oAuth2AuthenticationFailureHandler,
+                cookieAuthorizationRequestRepository, null);
+    }
+
+    @Autowired
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            com.arjun.hotdrop_backend.security.oauth2.CustomOAuth2UserService customOAuth2UserService,
+            com.arjun.hotdrop_backend.security.oauth2.CustomOidcUserService customOidcUserService,
+            com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler,
+            com.arjun.hotdrop_backend.security.oauth2.OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler,
+            com.arjun.hotdrop_backend.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository cookieAuthorizationRequestRepository,
+            @Autowired(required = false) CsrfProtectionFilter csrfProtectionFilter) {
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.customOAuth2UserService = customOAuth2UserService;
+        this.customOidcUserService = customOidcUserService;
+        this.oAuth2AuthenticationSuccessHandler = oAuth2AuthenticationSuccessHandler;
+        this.oAuth2AuthenticationFailureHandler = oAuth2AuthenticationFailureHandler;
+        this.cookieAuthorizationRequestRepository = cookieAuthorizationRequestRepository;
+        this.csrfProtectionFilter = csrfProtectionFilter;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http)
@@ -48,7 +82,7 @@ public class SecurityConfig {
                         sessionConfig.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/set-password", "/auth/change-password")
+                        .requestMatchers("/auth/set-password", "/auth/change-password", "/auth/logout-all")
                         .authenticated()
                         .requestMatchers("/auth/**", "/oauth2/**", "/login/oauth2/**")
                         .permitAll()
@@ -90,45 +124,13 @@ public class SecurityConfig {
                         .authenticationEntryPoint(
                                 (request, response, authException) -> {
                                     log.warn("Please log in to access [{}]: {}", request.getRequestURI(), authException.getMessage());
-                                    response.setStatus(
-                                            HttpStatus.UNAUTHORIZED.value()
-                                    );
-                                    response.setContentType(
-                                            "application/json"
-                                    );
-                                    response.setCharacterEncoding("UTF-8");
-                                    response.getWriter().write("""
-                                            {
-                                                "status": 401,
-                                                "error": "Unauthorized",
-                                                "message": "Please log in to access this page.",
-                                                "path": "%s"
-                                            }
-                                            """.formatted(
-                                            request.getRequestURI()
-                                    ));
+                                    writeSecurityError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", "Please log in to access this page.", request.getRequestURI());
                                 }
                         )
                         .accessDeniedHandler(
                                 (request, response, accessDeniedException) -> {
                                     log.warn("Access denied for [{}]: {}", request.getRequestURI(), accessDeniedException.getMessage());
-                                    response.setStatus(
-                                            HttpStatus.FORBIDDEN.value()
-                                    );
-                                    response.setContentType(
-                                            "application/json"
-                                    );
-                                    response.setCharacterEncoding("UTF-8");
-                                    response.getWriter().write("""
-                                            {
-                                                "status": 403,
-                                                "error": "Forbidden",
-                                                "message": "You do not have permission to access this resource.",
-                                                "path": "%s"
-                                            }
-                                            """.formatted(
-                                            request.getRequestURI()
-                                    ));
+                                    writeSecurityError(response, HttpStatus.FORBIDDEN, "Forbidden", "You do not have permission to access this resource.", request.getRequestURI());
                                 }
                         )
                 )
@@ -151,8 +153,31 @@ public class SecurityConfig {
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
                 );
+        if (csrfProtectionFilter != null) {
+            http.addFilterBefore(csrfProtectionFilter, JwtAuthenticationFilter.class);
+        }
         return http.build();
     }
+    private static final ObjectMapper SECURITY_OBJECT_MAPPER = new ObjectMapper();
+
+    private void writeSecurityError(
+            jakarta.servlet.http.HttpServletResponse response,
+            HttpStatus status,
+            String error,
+            String message,
+            String path
+    ) throws java.io.IOException {
+        response.setStatus(status.value());
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", status.value());
+        body.put("error", error);
+        body.put("message", message);
+        body.put("path", path);
+        response.getWriter().write(SECURITY_OBJECT_MAPPER.writeValueAsString(body));
+    }
+
     @Bean
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration config)
@@ -173,6 +198,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH"));
         configuration.setAllowedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of(CsrfProtectionFilter.CSRF_RESPONSE_HEADER_NAME));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 

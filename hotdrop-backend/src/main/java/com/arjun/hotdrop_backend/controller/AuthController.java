@@ -8,8 +8,10 @@ import com.arjun.hotdrop_backend.service.AuthService;
 import com.arjun.hotdrop_backend.service.JwtService;
 import com.arjun.hotdrop_backend.service.RefreshTokenService;
 
+import com.arjun.hotdrop_backend.filter.CsrfProtectionFilter;
 import com.arjun.hotdrop_backend.utils.CookieUtils;
 import com.arjun.hotdrop_backend.utils.MaskUtils;
+import com.arjun.hotdrop_backend.utils.TokenHashUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -35,6 +37,18 @@ public class AuthController {
 
     private final JwtService jwtService;
     private final CookieProperties cookieProperties;
+    @GetMapping("/csrf")
+    public ResponseEntity<Map<String, String>> getCsrfToken(HttpServletRequest request) {
+        Object attr = request.getAttribute(CsrfProtectionFilter.CSRF_TOKEN_ATTR);
+        String token = attr instanceof String s && !s.isBlank()
+                ? s
+                : CookieUtils.extractCookie(request, CsrfProtectionFilter.CSRF_COOKIE_NAME);
+        if (token == null || token.isBlank()) {
+            token = TokenHashUtils.generateSecureToken();
+        }
+        return ResponseEntity.ok(Map.of("csrfToken", token));
+    }
+
     @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 300)
     @PostMapping("/signup")
     public ResponseEntity<UserResponseDto> signup(@Valid @RequestBody RegisterRequestDto registerRequestDto) {
@@ -61,7 +75,7 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
     }
 
     private boolean isSecure(HttpServletRequest request) {
-        return cookieProperties.isSecure() || (request != null && request.isSecure());
+        return CookieUtils.resolveIsSecure(cookieProperties, request);
     }
 
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
@@ -71,32 +85,22 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         log.info("Logging in user: {}", MaskUtils.maskIdentifier(loginRequestDto.getHotdropIdOrEmail()));
         AuthResultDto authResult = authService.login(loginRequestDto);
         boolean secure = isSecure(request);
-        ResponseCookie accessCookie = ResponseCookie.from("accessToken", authResult.getAccessToken())
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(15 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie accessCookie = CookieUtils.buildAccessTokenCookie(
+                authResult.getAccessToken(), jwtService.getJwtExpirationSeconds(), secure, cookieProperties);
 
-        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", authResult.getRefreshToken())
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(30 * 24 * 60 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie refreshCookie = CookieUtils.buildRefreshTokenCookie(
+                authResult.getRefreshToken(), refreshTokenService.getRefreshExpirationSeconds(), secure, cookieProperties);
         log.info("User logged in successfully: {}", authResult.getLoginResponse().getHotdropId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
                 .body(authResult.getLoginResponse());
     }
-    @RateLimited(capacity = 20, refillTokens = 20, refillDurationSeconds = 60)
+    @RateLimited(capacity = 20, refillTokens = 20, refillDurationSeconds = 60, failOpen = true)
     @PostMapping("/refresh")
     public ResponseEntity<?> refreshToken(HttpServletRequest request) {
-       log.info("Refreshing access token.");
-        String refreshTokenFromCookie = CookieUtils.extractCookie(request, "refreshToken");
+        log.info("Refreshing access token.");
+        String refreshTokenFromCookie = CookieUtils.extractCookie(request, CookieUtils.REFRESH_TOKEN_COOKIE);
 
         if (refreshTokenFromCookie == null || refreshTokenFromCookie.isBlank()) {
             log.warn("Cannot refresh token because the cookie is missing.");
@@ -108,28 +112,26 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
 
         boolean secure = isSecure(request);
 
-        ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(15 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie newAccessCookie = CookieUtils.buildAccessTokenCookie(
+                newAccessToken, jwtService.getJwtExpirationSeconds(), secure, cookieProperties);
 
-        ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken.getToken())
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(30 * 24 * 60 * 60)
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie newRefreshCookie = CookieUtils.buildRefreshTokenCookie(
+                newRefreshToken.getToken(), refreshTokenService.getRefreshExpirationSeconds(), secure, cookieProperties);
 
         log.info("Refreshed access token successfully for user: {}", newRefreshToken.getUser().getHotdropId());
 
-        return ResponseEntity.ok()
+        var responseBuilder = ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, newAccessCookie.toString())
-                .header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString())
-                .body(Map.of("message", "Token refreshed successfully."));
+                .header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString());
+
+        if (CookieUtils.countCookies(request, CookieUtils.REFRESH_TOKEN_COOKIE) > 1) {
+            responseBuilder.header(
+                    HttpHeaders.SET_COOKIE,
+                    CookieUtils.clearLegacyRefreshTokenCookie(secure, cookieProperties).toString()
+            );
+        }
+
+        return responseBuilder.body(Map.of("message", "Token refreshed successfully."));
     }
 
     @RateLimited(capacity = 3, refillTokens = 3, refillDurationSeconds = 300)
@@ -150,39 +152,55 @@ public ResponseEntity<String> resendVerifyEmail(@Valid @RequestBody ReVerificati
         return ResponseEntity.ok("Password reset successfully");
     }
 
+    @RateLimited(capacity = 20, refillTokens = 20, refillDurationSeconds = 60, failOpen = true)
     @PostMapping("/logout")
     public ResponseEntity<String> logout(
             @CookieValue(name = "accessToken", required = false) String accessToken,
             @CookieValue(name = "refreshToken", required = false) String refreshToken,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader,
             HttpServletRequest request
     ) {
         log.info("Logging out user.");
 
-        authService.logout(accessToken, refreshToken);
+        String effectiveAccessToken = CookieUtils.extractAccessToken(request, accessToken, authHeader);
+        authService.logout(effectiveAccessToken, refreshToken);
 
         boolean secure = isSecure(request);
 
-        ResponseCookie clearAccessCookie = ResponseCookie.from("accessToken", "")
-                .maxAge(0)
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .sameSite(cookieProperties.getSameSite())
-                .build();
-
-        ResponseCookie clearRefreshCookie = ResponseCookie.from("refreshToken", "")
-                .maxAge(0)
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .sameSite(cookieProperties.getSameSite())
-                .build();
+        ResponseCookie clearAccessCookie = CookieUtils.clearAccessTokenCookie(secure, cookieProperties);
+        ResponseCookie clearRefreshCookie = CookieUtils.clearRefreshTokenCookie(secure, cookieProperties);
 
         log.info("User logged out successfully.");
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, clearAccessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, clearRefreshCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, CookieUtils.clearLegacyRefreshTokenCookie(secure, cookieProperties).toString())
                 .body("Logged out successfully");
+    }
+
+    @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60, failOpen = true)
+    @PostMapping("/logout-all")
+    public ResponseEntity<Map<String, String>> logoutAll(
+            @CookieValue(name = "accessToken", required = false) String accessToken,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader,
+            @AuthenticationPrincipal UserDetails userDetails,
+            HttpServletRequest request
+    ) {
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String effectiveAccessToken = CookieUtils.extractAccessToken(request, accessToken, authHeader);
+        authService.logoutAll(userDetails.getUsername(), effectiveAccessToken);
+
+        boolean secure = isSecure(request);
+        ResponseCookie clearAccessCookie = CookieUtils.clearAccessTokenCookie(secure, cookieProperties);
+        ResponseCookie clearRefreshCookie = CookieUtils.clearRefreshTokenCookie(secure, cookieProperties);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, clearAccessCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, clearRefreshCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, CookieUtils.clearLegacyRefreshTokenCookie(secure, cookieProperties).toString())
+                .body(Map.of("message", "Logged out from all devices successfully."));
     }
 
     @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
