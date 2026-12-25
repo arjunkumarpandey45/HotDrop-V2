@@ -661,9 +661,7 @@ const Navbar = () => {
                 <Flame className="h-5 w-5 text-orange-500 fill-orange-500/20" />
                 <span>Why HotDrop?</span>
               </div>
-              <span className="text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-lg">
-                About
-              </span>
+              
             </Link>
 
             <Link
@@ -679,9 +677,7 @@ const Navbar = () => {
                 <Mail className="h-5 w-5 text-blue-600" />
                 <span>Contact Us</span>
               </div>
-              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg">
-                Support
-              </span>
+              
             </Link>
 
             <Link
@@ -697,9 +693,7 @@ const Navbar = () => {
                 <BarChart3 className="h-5 w-5 text-indigo-600" />
                 <span>Analytics</span>
               </div>
-              <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200/80 px-1.5 py-0.5 rounded-md">
-                Live
-              </span>
+              
             </Link>
 
             <Link
