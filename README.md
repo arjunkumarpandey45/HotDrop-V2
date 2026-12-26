@@ -46,10 +46,11 @@ The repository is a monorepo with two main apps:
 - **HotDrop V2** focuses on the **live app layer** — helping developers and recruiters quickly see working software, check if a demo link is still online, see what tech stack powers it, and share one clean link or QR code.
 
 Building this gave me hands-on experience implementing production-style backend engineering patterns:
-- Stateless JWT auth with HttpOnly cookies and refresh-token rotation
-- OAuth2 social login (Google & GitHub) with safe account linking
+- Stateless JWT auth with HttpOnly cookies, SHA-256 hashed refresh-token families with reuse detection, and `logout-all` session revocation
+- Cross-site CSRF protection (double-submit token + `Origin`/`Referer` verification) and multi-tab frontend refresh coordination
+- OAuth2 social login (Google & GitHub) with safe password-verified account linking
 - Connection-layer **SSRF protection** (including DNS rebinding defense)
-- Distributed caching and rate limiting with Redis
+- Distributed caching and rate limiting with Redis (plus Caffeine local-memory fallbacks and trusted-proxy IP extraction)
 - Real-time notifications via WebSocket (STOMP + SockJS)
 - Observability with Spring Actuator, Prometheus, and Grafana
 
@@ -68,9 +69,10 @@ Building this gave me hands-on experience implementing production-style backend 
 | **👤 Profiles & Social Graph** | Claim a unique `@hotdropId`, update bio/links/avatar (with image cropping), follow or unfollow builders, and search users with top-5 suggestions. |
 | **🔔 Live Notifications** | Real-time notifications pushed over **STOMP/SockJS** WebSockets (with a 30-second polling fallback) for likes, comments, follows, and link status changes. Supports mark-read, mark-all-read, dismiss, and dismiss-all. |
 | **📊 Developer Analytics Dashboard** | Shows total drops, live vs. dead drops, overall link health percentage, total likes, total comments, and top detected tech stacks. |
-| **🔐 Dual Auth (Email + OAuth2)** | Sign up with email verification, log in with password or **Google / GitHub**, reset passwords via OTP, link/unlink social accounts, and set or change passwords. |
+| **🔐 Dual Auth (Email + OAuth2)** | Sign up with email verification, log in with password or **Google / GitHub**, reset passwords via OTP (auto-invalidates after 5 wrong tries), link/unlink social accounts, set/change passwords, and log out across all devices. |
+| **🛡️ Cross-Site CSRF & Multi-Tab Sync** | Double-submit `XSRF-TOKEN` / `X-XSRF-TOKEN` + `Origin`/`Referer` check for cross-origin SPAs, paired with frontend Web Locks & `BroadcastChannel` sync so multiple open tabs share token refreshes and logouts cleanly. |
 | **🛡️ SSRF Defense-in-Depth** | Blocks private IPs, localhost, cloud metadata endpoints, bad redirects, huge responses, and DNS rebinding attacks whenever HotDrop visits a user URL. |
-| **⚡ Caching & Rate Limiting** | Redis caches hot queries (feed, posts, comments, profiles, search) and powers Bucket4j per-user / per-IP rate limiting. |
+| **⚡ Caching & Rate Limiting** | Redis caches hot queries (feed, posts, comments, profiles, search) and powers Bucket4j per-user / per-IP rate limiting with trusted-proxy IP extraction and Caffeine in-memory fallbacks when Redis is unavailable. |
 | **📧 Contact Page** | Frontend contact form powered by **EmailJS**. |
 | **📈 Monitoring & API Docs** | Swagger UI (`/swagger-ui.html`), Actuator health checks, and Prometheus metrics with optional Grafana dashboards via Docker Compose. |
 
@@ -101,9 +103,9 @@ Building this gave me hands-on experience implementing production-style backend 
 ![Prometheus](https://img.shields.io/badge/Prometheus-Micrometer-E6522C?style=flat-square&logo=prometheus&logoColor=white)
 
 - **Core:** Java 21, Spring Boot 3.5.16, Spring Web, Spring Validation, Spring AOP
-- **Security & Auth:** Spring Security, OAuth2 Client (Google & GitHub), JJWT 0.12.7, BCrypt
-- **Database:** PostgreSQL, Spring Data JPA (Hibernate `ddl-auto: validate`), Flyway (17 SQL migrations)
-- **Caching & Rate Limiting:** Redis (Spring Cache + `RedisTemplate`), Bucket4j 8.10.1 (`bucket4j-redis`)
+- **Security & Auth:** Spring Security, OAuth2 Client (Google & GitHub), JJWT 0.12.7, BCrypt, custom `CsrfProtectionFilter`, SHA-256 token hashing (`TokenHashUtils`)
+- **Database:** PostgreSQL, Spring Data JPA (Hibernate `ddl-auto: validate`), Flyway (19 SQL migrations)
+- **Caching & Rate Limiting:** Redis (Spring Cache + `RedisTemplate`), Bucket4j 8.10.1 (`bucket4j-redis`), Caffeine (local fallback for token blacklist & fail-open rate limits)
 - **Real-time & Async:** Spring WebSocket (STOMP + SockJS), `@Async` thread pool
 - **Outbound HTTP & Parsing:** Apache HttpComponents 5 (custom IP-pinning client), Jsoup 1.17.2
 - **Media & Email:** Cloudinary (`cloudinary-http5` 2.0.0), Brevo HTTP API via `RestClient`
@@ -118,7 +120,7 @@ Building this gave me hands-on experience implementing production-style backend 
 ![Axios](https://img.shields.io/badge/Axios-1.18-5A29E4?style=flat-square&logo=axios&logoColor=white)
 
 - **UI & Routing:** React 19, Vite 8, React Router DOM 7, Tailwind CSS 4, Framer Motion, Lucide React, React Icons
-- **State & Networking:** Zustand 5, Axios (with automatic 401 refresh interceptor & rate-limit/banned handling), `@stomp/stompjs` + `sockjs-client`
+- **State & Networking:** Zustand 5, Axios (with Web Locks multi-tab refresh coordination, `BroadcastChannel` auth sync, automatic CSRF header handling, and rate-limit/banned handling), `@stomp/stompjs` + `sockjs-client`
 - **Extras:** `qrcode.react`, `react-share`, `react-markdown`, `canvas-confetti`, `date-fns`, `react-toastify` / `react-hot-toast`, `@emailjs/browser`
 
 ### DevOps & Monitoring
@@ -137,8 +139,9 @@ flowchart LR
     FE <-->|"STOMP / SockJS (/ws)"| WS["WebSocket Broker"]
 
     subgraph Backend["Spring Boot Backend"]
-        API --> Sec["Security Filter Chain\n(JWT + OAuth2)"]
-        Sec --> RL["Bucket4j Rate Limiter\n(AOP Aspect)"]
+        API --> CSRF["CsrfProtectionFilter\n(Origin + Double-Submit)"]
+        CSRF --> Sec["Security Filter Chain\n(JWT + OAuth2)"]
+        Sec --> RL["Bucket4j Rate Limiter\n(AOP + Caffeine Fallback)"]
         RL --> Svc["Service Layer\n(Auth, Post, User, Notif, Dashboard)"]
         Svc --> Async["Async Workers\n(Tech Detection)"]
         Sched["Schedulers (every 10m)\n(Link Tracker & Token Cleanup)"] --> SafeHTTP["SSRF-Hardened HTTP Client\n(DNS & IP Pinning)"]
@@ -147,7 +150,7 @@ flowchart LR
         Svc --> WS
     end
 
-    Svc --> PG[("PostgreSQL\n(Flyway V1–V17)")]
+    Svc --> PG[("PostgreSQL\n(Flyway V1–V19)")]
     Svc --> Redis[("Redis\n(Cache, Blacklist, Link Proof, Rate Limits)")]
     RL --> Redis
     Svc --> Cloud["Cloudinary\n(Images)"]
@@ -175,14 +178,14 @@ HotDrop-V2/
 │       ├── main/
 │       │   ├── java/com/arjun/hotdrop_backend/
 │       │   │   ├── annotation/       # @RateLimited annotation
-│       │   │   ├── aspect/           # RateLimitAspect (Bucket4j enforcement)
-│       │   │   ├── config/           # Security, Redis, Bucket4j, WebSocket, OpenAPI, Async, Cloudinary
+│       │   │   ├── aspect/           # RateLimitAspect (Bucket4j + Caffeine fallback & proxy IP check)
+│       │   │   ├── config/           # Security, Redis, Bucket4j, WebSocket, OpenAPI, Async, Cloudinary, Cookie
 │       │   │   ├── controller/       # REST controllers (Auth, OAuth2, Post, User, Notification, Dashboard, Root)
 │       │   │   ├── dto/              # Request and response DTOs
 │       │   │   ├── entity/           # JPA entities (12 tables)
 │       │   │   ├── enums/            # AuthProvider, NotificationType, RoleType
 │       │   │   ├── error/            # GlobalExceptionHandler & custom exceptions
-│       │   │   ├── filter/           # JwtAuthenticationFilter
+│       │   │   ├── filter/           # CsrfProtectionFilter, JwtAuthenticationFilter & RequestIdFilter
 │       │   │   ├── mapper/           # Entity-to-DTO mappers
 │       │   │   ├── repository/       # Spring Data JPA repositories
 │       │   │   ├── scheduler/        # LinkTrackingScheduler & TokenCleanupScheduler
@@ -190,10 +193,10 @@ HotDrop-V2/
 │       │   │   │   ├── oauth2/       # Google/GitHub OAuth2 & account-linking logic
 │       │   │   │   └── ssrf/         # URL validator, IP classifier, IP-pinned HTTP client
 │       │   │   ├── service/          # Service interfaces & implementations
-│       │   │   └── utils/            # Cookie, Mask, Redis eviction, Slugify, UserAgent helpers
+│       │   │   └── utils/            # Cookie, Mask, Redis eviction, Slugify, TokenHash, UserAgent helpers
 │       │   └── resources/
 │       │       ├── application.yaml  # Spring Boot configuration
-│       │       └── db/migration/     # Flyway migrations (V1 to V17)
+│       │       └── db/migration/     # Flyway migrations (V1 to V19)
 │       └── test/                     # JUnit 5 & Mockito unit/integration tests
 └── hotdrop-frontend/
     ├── env.example                   # Frontend environment variable template
@@ -201,7 +204,7 @@ HotDrop-V2/
     ├── vercel.json                   # SPA rewrite rule for Vercel
     ├── vite.config.js                # Vite configuration
     └── src/
-        ├── api/Api.js                # Axios client with auto token-refresh interceptor
+        ├── api/Api.js                # Axios client (multi-tab refresh lock, BroadcastChannel, CSRF)
         ├── components/               # Layout, post cards, modals, notifications, common UI
         ├── constants/                # Topic filters & static constants
         ├── hooks/                    # usePaginatedFetch
@@ -266,12 +269,25 @@ First-time visitors are redirected to `/why-hotdrop` before seeing the feed. Key
 
 ## 🔐 Authentication and Security Overview
 
-### Stateless Cookie-Based Auth
-- Login issues a short-lived **JWT access token** (15-minute cookie max-age) and a **refresh token** (30-day cookie max-age), both stored in **HttpOnly cookies** (`accessToken`, `refreshToken`).
-- `JwtAuthenticationFilter` reads the JWT from cookies, checks if it is blacklisted in Redis, and blocks banned users immediately with `403 Forbidden`.
-- Calling `POST /auth/refresh` **rotates** the refresh token (old token is replaced) so each refresh token is single-use. The frontend Axios interceptor handles `401` responses and retries queued requests automatically.
-- On `POST /auth/logout`, the access token is added to a **Redis blacklist** with a dynamic TTL matching its remaining lifetime, the refresh token is removed, and cookies are cleared.
+### Stateless Cookie-Based Auth & Refresh Token Hardening
+- Login issues a short-lived **JWT access token** (`accessToken`, `Path=/`, 15-minute default) and an opaque **refresh token** (`refreshToken`, `Path=/auth`, 7-day default), both stored in **HttpOnly cookies** (`LoginResponseDto` returns user metadata only — raw tokens are never sent in JSON).
+- **Strict JWT Claims (`JwtServiceImpl`):** Tokens include `iss` (`hotdrop-backend`), `aud` (`hotdrop-app`), `jti`, and a `purpose` claim (`ACCESS_TOKEN` vs `EMAIL_VERIFICATION`), so email-verification tokens cannot authenticate API routes.
+- **Hashed Refresh Token Families & Reuse Detection (`V18` + `RefreshTokenServiceImpl`):**
+  - Raw refresh tokens are never persisted; PostgreSQL stores only their **SHA-256 hex digest** (`token_hash`) via `TokenHashUtils`.
+  - Each login starts a `family_id`. Calling `POST /auth/refresh` locks the row (`PESSIMISTIC_WRITE`), stamps `used_at`, and issues a new token in the same family.
+  - Presenting an already-used or revoked token triggers **reuse detection** and revokes the entire token family (`revokeFamily`), forcing re-authentication.
+- **Session Revocation & Account Protection:**
+  - Changing, setting, or resetting a password, or calling `POST /auth/logout-all`, deletes all refresh tokens for that user. Changing `@hotdropId` in profile updates rotates both cookies and blacklists the prior access token.
+  - Password reset OTPs track `failed_attempts` and automatically invalidate after **5 wrong attempts**.
+  - Banned users are blocked in `JwtAuthenticationFilter` and `RefreshTokenServiceImpl` with `403 Forbidden` (`errorCode: ACCOUNT_BANNED`) and immediate token cleanup.
+- **Redis Blacklist with Caffeine Fallback (`TokenBlacklistServiceImpl`):** On `POST /auth/logout`, the access token's SHA-256 hash is blacklisted in Redis for its remaining TTL (with a bounded `50,000`-entry, 1-hour Caffeine fallback cache if Redis is temporarily down), the refresh token family is deleted, and cookies (including legacy `Path=/` refresh cookies) are cleared.
 - Global `isLoggedIn` state was removed in migration `V14` to support true multi-device sessions.
+
+### Cross-Site CSRF Protection & Multi-Tab Frontend Sync
+- **Double-Submit + Origin Check (`CsrfProtectionFilter`):** State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) verify `Origin`/`Referer` against `FRONTEND_URL` and require matching `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header values (except pure `Authorization: Bearer ...` clients with no auth cookies). `GET /auth/csrf` and `X-CSRF-Token` response headers let cross-origin SPAs (e.g. Vercel → Render) retrieve the token cleanly.
+- **Multi-Tab Coordination (`Api.js` & `useAuthStore.js`):**
+  - Uses Web Locks (`navigator.locks` on `hotdrop_refresh_lock`) and `BroadcastChannel` (`hotdrop_auth_sync`) so multiple open tabs share one `/auth/refresh` call instead of colliding and triggering false-positive reuse revocation.
+  - Syncs logouts across tabs, auto-fetches/retries CSRF tokens, uses a `localStorage` session hint (`hotdrop_has_session`) to skip refresh calls for guests, and excludes password-verification `401` errors (`/auth/change-password`, `/users/oauth2/unlink`) from logging the user out.
 
 ### OAuth2 Login & Safe Account Linking (Google & GitHub)
 - After Google/GitHub login succeeds, the backend does **not** put JWTs in the redirect URL. Instead, it creates a **one-time Redis exchange code** (60-second TTL) and redirects to `/oauth2/redirect?code=...`.
@@ -279,9 +295,10 @@ First-time visitors are redirected to `/why-hotdrop` before seeing the feed. Key
 - If an OAuth email matches an existing password account, the user must confirm ownership with their password via `POST /auth/oauth2/link` (using a 5-minute link token) before accounts are linked.
 - Account settings let users set/change passwords and link or unlink providers.
 
-### Rate Limiting
-- Endpoints annotated with `@RateLimited` are protected by **RateLimitAspect** using **Bucket4j + Redis**.
-- Limits are scoped by logged-in username (`USER:<hotdropId>`) or client IP (`IP:<addr>`). Exceeded requests return HTTP `429 Too Many Requests`, which triggers a toast message on the frontend.
+### Rate Limiting & Trusted Proxy IP Extraction
+- Endpoints annotated with `@RateLimited` are protected by **`RateLimitAspect`** using **Bucket4j + Redis**.
+- Limits are scoped by logged-in username (`USER:<hotdropId>`) or client IP (`IP:<addr>`). Proxy headers (`X-Forwarded-For`, `X-Real-IP`) are honored only when `remoteAddr` is a trusted proxy (loopback, site-local, link-local, or CGNAT `100.64.0.0/10` such as Render) to prevent header spoofing.
+- Auth lifecycle endpoints with `failOpen = true` (`/auth/refresh`, `/auth/logout`, `/auth/logout-all`) fall back to local Caffeine token buckets if Redis is unreachable. Exceeded requests return HTTP `429 Too Many Requests`, which triggers a toast message on the frontend.
 
 ### SSRF Protection & Outbound HTTP Safety
 Whenever HotDrop visits a user-submitted URL (verification, tech detection, async worker, or 10-minute uptime tracker), it uses a layered defense:
@@ -306,7 +323,9 @@ Whenever HotDrop visits a user-submitted URL (verification, tech detection, asyn
 
 ## 🗄️ Database Design and Relationships
 
-PostgreSQL schema is managed by **Flyway** (`V1` through `V17`) with Hibernate set to `ddl-auto: validate`. Key performance indexes include a GIN index on `posts.tags`, a partial index on unread notifications, and composite index `(is_link_dead, last_checked)` for the link tracker.
+PostgreSQL schema is managed by **Flyway** (`V1` through `V19`) with Hibernate set to `ddl-auto: validate`. Key additions and performance indexes include:
+- **`V18` Security Hardening:** Replaces plaintext refresh tokens with SHA-256 `token_hash` (unique), `family_id`, `used_at`, `revoked`, and `created_at` on `refresh_tokens`, plus `failed_attempts` on `otp_verifications`.
+- **`V19` & `V13` Index Optimizations:** GIN index on `posts.tags`, composite `(is_link_dead, last_checked)` for the link tracker, `(user_id, created_at DESC)` on `posts`, `post_likes(post_id)`, `comments(user_id)`, `notifications(sender_id)`, partial index on active comments (`WHERE deleted = FALSE`), and partial index on active unread notifications (`WHERE is_read = FALSE AND dismissed = FALSE`).
 
 ```mermaid
 erDiagram
@@ -334,6 +353,15 @@ erDiagram
         boolean banned
         boolean email_verified
         varchar auth_provider
+    }
+    refresh_tokens {
+        uuid id PK
+        varchar token_hash UK
+        uuid family_id
+        timestamptz expiry_date
+        timestamptz used_at
+        boolean revoked
+        uuid user_id FK
     }
     posts {
         uuid id PK
@@ -367,6 +395,7 @@ erDiagram
         varchar email UK
         varchar otp_hash
         timestamp expiry_date
+        int failed_attempts
     }
 ```
 
@@ -388,16 +417,18 @@ Interactive documentation is available at **`/swagger-ui.html`** (OpenAPI JSON a
 ### Authentication & OAuth2
 | Method | Endpoint | Auth | Rate Limit | Notes |
 | :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/auth/csrf` | Public | — | Return/issue `XSRF-TOKEN` cookie & `X-CSRF-Token` header |
 | `POST` | `/auth/signup` | Public | 5 / 5m | Register new user |
 | `GET` | `/auth/verify-email?token=...` | Public | 3 / 1m | Verify email address |
 | `POST` | `/auth/resend-email` | Public | 2 / 5m | Resend verification email |
-| `POST` | `/auth/login` | Public | 10 / 1m | Login; sets HttpOnly cookies |
-| `POST` | `/auth/refresh` | Cookie | 20 / 1m | Rotate refresh token |
+| `POST` | `/auth/login` | Public | 10 / 1m | Login; sets `HttpOnly` cookies (`refreshToken` scoped to `Path=/auth`) |
+| `POST` | `/auth/refresh` | Cookie | 20 / 1m (`failOpen`) | Rotate refresh token (single-use family with reuse detection) |
 | `POST` | `/auth/forgot-password` | Public | 3 / 5m | Send password-reset OTP |
-| `POST` | `/auth/verify-otp` | Public | 4 / 1m | Reset password with OTP |
-| `POST` | `/auth/logout` | Cookie | — | Blacklist JWT, clear cookies |
-| `POST` | `/auth/set-password` | Auth | 5 / 1m | Add password to OAuth account |
-| `POST` | `/auth/change-password` | Auth | 5 / 1m | Change existing password |
+| `POST` | `/auth/verify-otp` | Public | 4 / 1m | Reset password with OTP & revoke all sessions (max 5 wrong tries) |
+| `POST` | `/auth/logout` | Cookie | 20 / 1m (`failOpen`) | Blacklist JWT, revoke token family, clear cookies |
+| `POST` | `/auth/logout-all` | Auth | 10 / 1m (`failOpen`) | Blacklist JWT, revoke all user refresh tokens, clear cookies |
+| `POST` | `/auth/set-password` | Auth | 5 / 1m | Add password to OAuth account & revoke existing sessions |
+| `POST` | `/auth/change-password` | Auth | 5 / 1m | Change password & revoke existing sessions |
 | `GET` | `/oauth2/authorization/{provider}` | Public | — | Start `google` or `github` OAuth2 |
 | `POST` | `/auth/oauth2/exchange` | Public | 10 / 1m | Exchange 60s code for cookies |
 | `POST` | `/auth/oauth2/link` | Public | 5 / 1m | Link OAuth using password proof |
@@ -489,7 +520,7 @@ REDIS_EXPIRY_TIME=10m
 SECRET_KEY=your_long_random_jwt_secret
 JWT_EXPIRY=900000
 EMAIL_TOKEN_EXPIRY=86400000
-REFRESH_TOKEN_EXPIRATION=2592000000
+REFRESH_TOKEN_EXPIRATION=604800000
 
 # Frontend URL (CORS & OAuth2 redirect; comma-separated origins supported)
 FRONTEND_URL=http://localhost:5173
@@ -562,7 +593,7 @@ From `hotdrop-backend`:
 - Swagger UI at **`http://localhost:8080/swagger-ui.html`**
 - Health check at **`http://localhost:8080/health`** or **`http://localhost:8080/actuator/health`**
 
-Flyway automatically runs migrations `V1`–`V17` on startup.
+Flyway automatically runs migrations `V1`–`V19` on startup.
 
 ### 3. Start the Frontend Client
 In a new terminal, from `hotdrop-frontend`:
@@ -581,6 +612,7 @@ npm run dev
 | `./mvnw spring-boot:run` | Run backend locally |
 | `./mvnw test` | Run unit & integration tests |
 | `./mvnw clean package` | Build executable JAR |
+| `./mvnw test -Dtest="AuthControllerTest,CsrfProtectionFilterTest,RefreshTokenServiceImplTest,RefreshTokenConcurrencyAndLifecycleTest,JwtServiceImplTest,RateLimitAspectTest,TokenBlacklistServiceImplTest"` | Run auth, CSRF, refresh-rotation & rate-limit security tests |
 | `./mvnw test -Dtest="IpAddressClassifierTest,DnsRebindingRegressionTest,SafeOutboundHttpLimitsTest,SafeOutboundHttpServiceTest,SafeOutboundHttpServiceImplWiringTest,UrlSecurityValidatorTest,SsrfIntegrationTest"` | Run SSRF security regression suite |
 
 **Frontend (`hotdrop-frontend`)**
@@ -609,8 +641,8 @@ Realistic next steps based on the current codebase:
 - Add **Testcontainers** (or embedded Redis/PostgreSQL) so integration tests like `CompiledFeedCacheIntegrationTest` and `RedisCacheMetricsTest` run cleanly without manual local services.
 - Add a **GitHub Actions CI** workflow to run `mvn test` and frontend `npm run lint` / `npm run build` on pull requests.
 - Restrict `POST /posts/test-tracker` to `ADMIN` role only (or gate it behind a dev profile) so regular authenticated users cannot trigger full link scans on demand.
-- Add fallback-free EmailJS environment variable handling in `ContactUs.jsx` and clean up unused dependencies (such as `caffeine` in `pom.xml` if Redis-only caching is intended).
-- Add automated auth cookie/CSRF review notes and unit tests for the frontend components and Zustand stores.
+- Add fallback-free EmailJS environment variable handling in `ContactUs.jsx` (removing hardcoded fallback keys).
+- Add automated unit tests for the frontend components, Axios refresh/CSRF interceptors, and Zustand stores.
 
 ---
 
