@@ -262,6 +262,16 @@ public class UserServiceImpl implements UserService {
         MultipartFile profilePicture = requestDto.getProfilePicture();
 
         if (profilePicture != null && !profilePicture.isEmpty()) {
+            if (profilePicture.getSize() > 5L * 1024 * 1024) {
+                throw new IllegalArgumentException("Profile image file cannot exceed 5 MB.");
+            }
+            String contentType = profilePicture.getContentType();
+            if (contentType != null && !contentType.isBlank()) {
+                String lowerType = contentType.toLowerCase(Locale.ROOT).trim();
+                if (!lowerType.startsWith("image/") || lowerType.equals("image/svg+xml")) {
+                    throw new IllegalArgumentException("Unsupported image format. Please upload PNG, JPG, WEBP, or GIF images.");
+                }
+            }
 
             if (currentUser.getProfileImageUrl() != null && !currentUser.getProfileImageUrl().isBlank()) {
                 try {

@@ -7,19 +7,20 @@ import com.arjun.hotdrop_backend.service.PostService;
 
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 import com.arjun.hotdrop_backend.utils.ResponseHandler;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
+import java.beans.PropertyEditorSupport;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,6 +32,18 @@ public class PostController {
 
     private final PostService postService;
     private final LinkTrackingScheduler linkTrackingScheduler;
+
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        PropertyEditorSupport emptyMultipartNullEditor = new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String text) {
+                setValue(null);
+            }
+        };
+        binder.registerCustomEditor(MultipartFile.class, emptyMultipartNullEditor);
+        binder.registerCustomEditor(MultipartFile[].class, emptyMultipartNullEditor);
+    }
 
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
     @PostMapping("/verify-link")
@@ -72,6 +85,35 @@ public class PostController {
                 HttpStatus.CREATED,
                 "Project Dropped Successfully! 🔥",
                 savedPost
+        );
+    }
+
+    @RateLimited(capacity = 5, refillTokens = 5, refillDurationSeconds = 60)
+    @PutMapping(value = "/edit-post/{postId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(
+            summary = "Edit an existing post",
+            description = "Allows the post owner to update title, description, tags, project URL (SSRF and Redis link verification enforced on URL changes), and images."
+    )
+    public ResponseEntity<ApiResponse<PostResponseDto>> editPost(
+            @PathVariable UUID postId,
+            @Valid @ModelAttribute EditPostDto editPostDto,
+            @RequestParam(value = "files", required = false) MultipartFile[] files,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        if (userDetails == null) {
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
+        }
+
+        String userIdentifier = userDetails.getUsername();
+        log.info("Editing post {} for user: {}", postId, MaskUtils.maskIdentifier(userIdentifier));
+
+        PostResponseDto updatedPost = postService.editPost(postId, editPostDto, files, userIdentifier);
+        log.info("Edited post {} for user: {}", postId, MaskUtils.maskIdentifier(userIdentifier));
+
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "Project Updated Successfully! ✨",
+                updatedPost
         );
     }
 

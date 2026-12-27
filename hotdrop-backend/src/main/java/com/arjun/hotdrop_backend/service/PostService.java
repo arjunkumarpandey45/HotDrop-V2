@@ -9,6 +9,7 @@ import java.util.UUID;
 public interface PostService {
     LinkVerificationResponseDto verifyProjectLink(String inputUrl, String hotdropId);
     PostResponseDto createNewPost(CreatePostDto dto, MultipartFile[] files, String hotdropId);
+    PostResponseDto editPost(UUID postId, EditPostDto dto, MultipartFile[] files, String currentHotdropId);
     void deleteExistingPost(UUID postId, String currentHotdropId);
     PostListResponseDto getAllPostsCompiledFeed(int page, int size, String sortBy, String direction, String search, String currentHotdropId);
     PostResponseDto getPostByPostId(UUID postId);

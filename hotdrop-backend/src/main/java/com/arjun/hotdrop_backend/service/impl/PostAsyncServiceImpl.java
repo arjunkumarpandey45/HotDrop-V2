@@ -65,8 +65,14 @@ public class PostAsyncServiceImpl implements PostAsyncService {
             }
 
 
-            Set<String> updatedTags = new LinkedHashSet<>(post.getTags());
-            autoTags.forEach(tag -> updatedTags.add(tag.trim().toLowerCase()));
+            Set<String> updatedTags = post.getTags() != null
+                    ? new LinkedHashSet<>(post.getTags())
+                    : new LinkedHashSet<>();
+            autoTags.forEach(tag -> {
+                if (tag != null && !tag.isBlank()) {
+                    updatedTags.add(tag.trim().toLowerCase());
+                }
+            });
             post.setTags(new java.util.ArrayList<>(updatedTags));
 
             postRepo.save(post);
