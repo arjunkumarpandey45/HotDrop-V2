@@ -430,6 +430,25 @@ class UserServiceImplTest {
 
             verify(userRepo, never()).saveAndFlush(any(User.class));
         }
+
+        @Test
+        @DisplayName("Should throw IllegalArgumentException when profile picture exceeds 5 MB")
+        void updateProfileDetails_ProfilePictureExceeds5Mb_ThrowsException() {
+            ProfileUpdateRequestDto request = new ProfileUpdateRequestDto();
+            MultipartFile hugeAvatar = mock(MultipartFile.class);
+            when(hugeAvatar.isEmpty()).thenReturn(false);
+            when(hugeAvatar.getSize()).thenReturn(5L * 1024 * 1024 + 1);
+            request.setProfilePicture(hugeAvatar);
+
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> userService.updateProfileDetails(sampleUserId, "current_dev", request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("5 MB");
+
+            verifyNoInteractions(cloudinary);
+            verify(userRepo, never()).saveAndFlush(any(User.class));
+        }
     }
 
     @Nested

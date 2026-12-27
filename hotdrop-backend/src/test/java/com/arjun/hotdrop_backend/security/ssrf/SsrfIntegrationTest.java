@@ -1,6 +1,7 @@
 package com.arjun.hotdrop_backend.security.ssrf;
 
 import com.arjun.hotdrop_backend.dto.CreatePostDto;
+import com.arjun.hotdrop_backend.dto.EditPostDto;
 import com.arjun.hotdrop_backend.dto.LinkVerificationResponseDto;
 import com.arjun.hotdrop_backend.entity.Post;
 import com.arjun.hotdrop_backend.entity.User;
@@ -248,6 +249,43 @@ class SsrfIntegrationTest {
                 .hasMessageContaining("Invalid or prohibited project URL");
 
         verifyNoInteractions(mockRawHttpClient);
+        verify(postRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("editPost: Attempt to update post with prohibited loopback or private-IP domain URL must be rejected without network or DB save")
+    void editPost_ProhibitedProjectUrl_RejectedWithoutNetworkOrSave() {
+        User owner = User.builder().id(UUID.randomUUID()).hotdropId("creator").build();
+        Post existingPost = Post.builder()
+                .id(UUID.randomUUID())
+                .title("Legit Project")
+                .description("Legit Description")
+                .projectUrl("https://example.com")
+                .shareUrl("legit-project-123")
+                .user(owner)
+                .images(new ArrayList<>())
+                .build();
+
+        when(postRepo.findById(existingPost.getId())).thenReturn(Optional.of(existingPost));
+        when(userRepo.findByHotdropId("creator")).thenReturn(Optional.of(owner));
+
+        EditPostDto loopbackEdit = EditPostDto.builder()
+                .projectUrl("http://127.0.0.1:5432")
+                .build();
+
+        assertThatThrownBy(() -> postService.editPost(existingPost.getId(), loopbackEdit, null, "creator"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid or prohibited project URL");
+
+        EditPostDto privateDnsEdit = EditPostDto.builder()
+                .projectUrl("https://attacker-private.com")
+                .build();
+
+        assertThatThrownBy(() -> postService.editPost(existingPost.getId(), privateDnsEdit, null, "creator"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid or prohibited project URL");
+
+        verifyNoInteractions(mockRawHttpClient, cloudinaryService, redisTemplate);
         verify(postRepo, never()).save(any());
     }
 }

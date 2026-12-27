@@ -16,6 +16,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Collections;
@@ -189,5 +190,19 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getStatus()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("MaxUploadSizeExceededException should return 413 PAYLOAD_TOO_LARGE")
+    void handleMaxUploadSizeExceeded_Returns413PayloadTooLarge() {
+        MaxUploadSizeExceededException ex = new MaxUploadSizeExceededException(20L * 1024 * 1024);
+
+        ResponseEntity<ApiErrorResponseDto> response = exceptionHandler.handleMaxUploadSizeExceeded(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(413);
+        assertThat(response.getBody().getMessage()).contains("5 MB");
+        assertThat(response.getBody().getMessage()).contains("20 MB");
     }
 }

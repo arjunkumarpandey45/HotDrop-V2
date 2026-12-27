@@ -3,6 +3,7 @@ package com.arjun.hotdrop_backend.service;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.*;
 import com.arjun.hotdrop_backend.enums.NotificationType;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.ExternalServiceException;
 import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
 import com.arjun.hotdrop_backend.mapper.CommentMapper;
@@ -523,6 +524,65 @@ class PostServiceImplTest {
             verify(cloudinaryService).deleteImage("pub_1");
             verifyNoInteractions(postAsyncService);
         }
+
+        @Test
+        @DisplayName("Should reject creating post with more than 4 images")
+        void createNewPost_MoreThan4Images_ThrowsException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Too Many Images");
+            dto.setDescription("More than 4");
+            dto.setProjectUrl("https://toomany.com");
+
+            MultipartFile[] fiveFiles = new MultipartFile[5];
+            for (int i = 0; i < 5; i++) {
+                fiveFiles[i] = mock(MultipartFile.class);
+                when(fiveFiles[i].isEmpty()).thenReturn(false);
+            }
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://toomany.com")).thenReturn(true);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, fiveFiles, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("more than 4 images");
+
+            verifyNoInteractions(cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should reject creating post when single image exceeds 5 MB or total images exceed 20 MB")
+        void createNewPost_ImageExceeds5MbPerImageOr20MbTotal_ThrowsException() {
+            CreatePostDto dto = new CreatePostDto();
+            dto.setTitle("Huge Image");
+            dto.setDescription("Over 5 MB per image or 20 MB total");
+            dto.setProjectUrl("https://hugeimg.com");
+
+            MultipartFile hugeFile = mock(MultipartFile.class);
+            when(hugeFile.isEmpty()).thenReturn(false);
+            when(hugeFile.getSize()).thenReturn(5L * 1024 * 1024 + 1);
+
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://hugeimg.com")).thenReturn(true);
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, new MultipartFile[]{hugeFile}, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Each uploaded image cannot exceed 5 MB");
+
+            MultipartFile[] fiveFilesOf4_5Mb = new MultipartFile[5];
+            for (int i = 0; i < 5; i++) {
+                fiveFilesOf4_5Mb[i] = mock(MultipartFile.class);
+                when(fiveFilesOf4_5Mb[i].isEmpty()).thenReturn(false);
+                when(fiveFilesOf4_5Mb[i].getSize()).thenReturn(4_718_592L); // 4.5 MB each -> 22.5 MB total
+            }
+
+            assertThatThrownBy(() -> postService.createNewPost(dto, fiveFilesOf4_5Mb, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Total uploaded images size cannot exceed 20 MB");
+
+            verifyNoInteractions(cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
     }
 
     @Nested
@@ -862,6 +922,480 @@ class PostServiceImplTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).hasSize(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("editPost Tests")
+    class EditPostTests {
+
+        private PostImage existingImg1;
+        private PostImage existingImg2;
+
+        @BeforeEach
+        void setUpImages() {
+            existingImg1 = PostImage.builder()
+                    .id(UUID.randomUUID())
+                    .url("https://res.cloudinary.com/demo/image/upload/v1/img1.jpg")
+                    .publicId("pub_img1")
+                    .post(samplePost)
+                    .build();
+            existingImg2 = PostImage.builder()
+                    .id(UUID.randomUUID())
+                    .url("https://res.cloudinary.com/demo/image/upload/v1/img2.jpg")
+                    .publicId("pub_img2")
+                    .post(samplePost)
+                    .build();
+            samplePost.setImages(new ArrayList<>(List.of(existingImg1, existingImg2)));
+        }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException when post does not exist")
+        void editPost_PostNotFound_ThrowsException() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.empty());
+
+            EditPostDto dto = EditPostDto.builder().title("Updated Title").build();
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, dto, null, "owner_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Post not found!");
+
+            verifyNoInteractions(cloudinaryService, redisTemplate, postAsyncService);
+        }
+
+        @Test
+        @DisplayName("Should throw AccountBannedException when post owner is banned")
+        void editPost_BannedUser_ThrowsException() {
+            postOwner.setBanned(true);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto dto = EditPostDto.builder().title("Updated Title").build();
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, dto, null, "owner_dev"))
+                    .isInstanceOf(AccountBannedException.class)
+                    .hasMessageContaining("banned");
+
+            verify(postRepo, never()).save(any());
+            verifyNoInteractions(cloudinaryService, redisTemplate, postAsyncService);
+        }
+
+        @Test
+        @DisplayName("Should throw AccessDeniedException when non-owner attempts to edit post")
+        void editPost_NotOwner_ThrowsAccessDenied() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
+
+            EditPostDto dto = EditPostDto.builder().title("Hacked Title").build();
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, dto, null, "regular_dev"))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("Access Denied: You can only edit your own post!!");
+
+            verify(postRepo, never()).save(any());
+            verifyNoInteractions(cloudinaryService, redisTemplate, postAsyncService);
+        }
+
+        @Test
+        @DisplayName("Should reject blank title or blank description when explicitly provided")
+        void editPost_BlankTitleOrDescription_ThrowsException() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto blankTitleDto = EditPostDto.builder().title("   ").build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, blankTitleDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Title cannot be empty.");
+
+            EditPostDto blankDescDto = EditPostDto.builder().description("  ").build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, blankDescDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Description cannot be empty.");
+
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should validate tag lengths (<= 50), max tag count (<= 20), and allow clearing tags")
+        void editPost_TagValidationAndClear_Tests() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto longTagDto = EditPostDto.builder().tags("a".repeat(51)).build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, longTagDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("50 characters");
+
+            String tooManyTags = String.join(",", java.util.stream.IntStream.range(0, 21).mapToObj(i -> "tag" + i).toList());
+            EditPostDto manyTagsDto = EditPostDto.builder().tags(tooManyTags).build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, manyTagsDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("20 tags");
+
+            EditPostDto clearTagsDto = EditPostDto.builder().tags("").build();
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            postService.editPost(samplePostId, clearTagsDto, null, "owner_dev");
+            assertThat(samplePost.getTags()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Should reject prohibited SSRF URL and non-HTTP schemes before Redis or Cloudinary")
+        void editPost_ProhibitedOrNonHttpUrl_Rejected() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto jsDto = EditPostDto.builder().projectUrl("javascript:alert(1)").build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, jsDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Invalid or prohibited project URL");
+
+            EditPostDto ssrfDto = EditPostDto.builder().projectUrl("http://169.254.169.254/latest/meta-data/").build();
+            when(urlSecurityValidator.validate("http://169.254.169.254/latest/meta-data"))
+                    .thenReturn(UrlValidationResult.invalid("Prohibited metadata IP"));
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, ssrfDto, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Invalid or prohibited project URL");
+
+            verifyNoInteractions(redisTemplate, cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should reject changed projectUrl without prior /posts/verify-link Redis proof")
+        void editPost_ChangedUrlWithoutRedisVerification_ThrowsException() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://newapp.com")).thenReturn(false);
+
+            EditPostDto dto = EditPostDto.builder()
+                    .title("Updated Title")
+                    .projectUrl("https://newapp.com/")
+                    .build();
+
+            MultipartFile newFile = mock(MultipartFile.class);
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, dto, new MultipartFile[]{newFile}, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Please verify your project link before updating the post.");
+
+            verifyNoInteractions(cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should update changed projectUrl with Redis proof, consume key afterCommit, trigger async tech detection, and evict caches")
+        void editPost_ChangedUrlWithVerification_Success() {
+            samplePost.setLinkDead(true);
+            String originalShareUrl = samplePost.getShareUrl();
+            String expectedKey = "verified_link:owner_dev:https://newapp.com";
+
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder()
+                    .title("  Updated App Title  ")
+                    .description("Updated description")
+                    .projectUrl("newapp.com/")
+                    .tags("React, TypeScript")
+                    .build();
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                PostResponseDto result = postService.editPost(samplePostId, dto, null, "owner_dev");
+
+                assertThat(result).isNotNull();
+                assertThat(samplePost.getTitle()).isEqualTo("Updated App Title");
+                assertThat(samplePost.getDescription()).isEqualTo("Updated description");
+                assertThat(samplePost.getProjectUrl()).isEqualTo("https://newapp.com");
+                assertThat(samplePost.getShareUrl()).isEqualTo(originalShareUrl);
+                assertThat(samplePost.isLinkDead()).isFalse();
+                assertThat(samplePost.getTags()).containsExactly("react", "typescript");
+                assertThat(samplePost.getImages()).hasSize(2);
+
+                verify(redisTemplate, never()).delete(anyString());
+                verifyNoInteractions(postAsyncService);
+
+                List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+                assertThat(syncs).hasSize(1);
+                syncs.forEach(TransactionSynchronization::afterCommit);
+
+                verify(redisTemplate).delete(expectedKey);
+                verify(postAsyncService).processTechStackAndStatusAsync(samplePostId, "https://newapp.com");
+                verify(redisEvictionHelper).evictCacheEntryExact("postDetails", samplePostId.toString());
+                verify(redisEvictionHelper).evictCacheEntriesByPrefix("postByShareUrl", "url:" + originalShareUrl);
+                verify(redisEvictionHelper).evictCacheEntriesByPrefix("postByShareUrl", "url:" + samplePostId.toString());
+                verify(redisEvictionHelper).evictCacheEntriesByPrefix("userPostsPaged", "user:" + postOwner.getId().toString());
+                verify(redisEvictionHelper).evictEntireCache("compiledFeed");
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+        }
+
+        @Test
+        @DisplayName("Should allow editing text/tags when projectUrl is unchanged (case/trailing-slash equivalent) without Redis proof")
+        void editPost_UnchangedUrlWithoutRedisProof_Success() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey("verified_link:owner_dev:https://coolproject.com")).thenReturn(false);
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder()
+                    .title("New Title Only")
+                    .projectUrl("CoolProject.com/")
+                    .build();
+
+            PostResponseDto result = postService.editPost(samplePostId, dto, null, "owner_dev");
+
+            assertThat(result).isNotNull();
+            assertThat(samplePost.getTitle()).isEqualTo("New Title Only");
+            assertThat(samplePost.getProjectUrl()).isEqualTo("https://coolproject.com");
+            verifyNoInteractions(postAsyncService);
+        }
+
+        @Test
+        @DisplayName("Should reset dead link and run tech detection when unchanged URL is explicitly re-verified in Redis")
+        void editPost_UnchangedDeadUrlReverified_ResetsLinkDead() {
+            samplePost.setLinkDead(true);
+            String expectedKey = "verified_link:owner_dev:https://coolproject.com";
+
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder().projectUrl("https://coolproject.com").build();
+
+            postService.editPost(samplePostId, dto, null, "owner_dev");
+
+            assertThat(samplePost.isLinkDead()).isFalse();
+            verify(redisTemplate).delete(expectedKey);
+            verify(postAsyncService).processTechStackAndStatusAsync(samplePostId, "https://coolproject.com");
+        }
+
+        @Test
+        @DisplayName("Should keep selected images, archive removed images, and upload new files")
+        void editPost_KeepSubsetAndUploadNew_Success() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            MultipartFile newFile = mock(MultipartFile.class);
+            when(newFile.isEmpty()).thenReturn(false);
+            when(cloudinaryService.uploadImageForPost(newFile)).thenReturn(Map.of(
+                    "url", "https://res.cloudinary.com/demo/image/upload/v1/img3.jpg",
+                    "publicId", "pub_img3"
+            ));
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder()
+                    .keepImageUrls(List.of(existingImg1.getUrl()))
+                    .build();
+
+            postService.editPost(samplePostId, dto, new MultipartFile[]{newFile}, "owner_dev");
+
+            assertThat(samplePost.getImages()).hasSize(2);
+            assertThat(samplePost.getImages().get(0).getUrl()).isEqualTo(existingImg1.getUrl());
+            assertThat(samplePost.getImages().get(1).getUrl()).isEqualTo("https://res.cloudinary.com/demo/image/upload/v1/img3.jpg");
+            verify(userImageHistoryRepo).saveAll(argThat(list -> {
+                List<UserImageHistory> items = (List<UserImageHistory>) list;
+                return items.size() == 1 && items.get(0).getPublicId().equals("pub_img2");
+            }));
+        }
+
+        @Test
+        @DisplayName("Should support removeImageUrls to delete specific images while keeping remaining")
+        void editPost_RemoveImageUrls_Success() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder()
+                    .removeImageUrls(List.of(existingImg1.getUrl()))
+                    .build();
+
+            postService.editPost(samplePostId, dto, null, "owner_dev");
+
+            assertThat(samplePost.getImages()).containsExactly(existingImg2);
+            verify(userImageHistoryRepo).saveAll(argThat(list -> {
+                List<UserImageHistory> items = (List<UserImageHistory>) list;
+                return items.size() == 1 && items.get(0).getPublicId().equals("pub_img1");
+            }));
+        }
+
+        @Test
+        @DisplayName("Should replace all images when replaceImages=true and archive all old images")
+        void editPost_ReplaceAllImages_Success() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            MultipartFile newFile = mock(MultipartFile.class);
+            when(newFile.isEmpty()).thenReturn(false);
+            when(cloudinaryService.uploadImageForPost(newFile)).thenReturn(Map.of(
+                    "url", "https://res.cloudinary.com/demo/image/upload/v1/replaced.jpg",
+                    "publicId", "pub_replaced"
+            ));
+            when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+
+            EditPostDto dto = EditPostDto.builder().replaceImages(true).build();
+
+            postService.editPost(samplePostId, dto, new MultipartFile[]{newFile}, "owner_dev");
+
+            assertThat(samplePost.getImages()).hasSize(1);
+            assertThat(samplePost.getImages().get(0).getPublicId()).isEqualTo("pub_replaced");
+            verify(userImageHistoryRepo).saveAll(argThat(list -> ((List<?>) list).size() == 2));
+        }
+
+        @Test
+        @DisplayName("Should reject foreign/arbitrary image URLs in keepImageUrls or removeImageUrls")
+        void editPost_ForeignImageUrlInjection_Rejected() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto keepForeign = EditPostDto.builder()
+                    .keepImageUrls(List.of("https://evil.com/injected.png"))
+                    .build();
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, keepForeign, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("do not belong to this post");
+
+            EditPostDto removeForeign = EditPostDto.builder()
+                    .removeImageUrls(List.of("https://other-post.com/img.png"))
+                    .build();
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, removeForeign, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("do not belong to this post");
+
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should reject conflicting image params, zero remaining images, or exceeding 4 images")
+        void editPost_ImageCountAndConflictGuards_ThrowsException() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            EditPostDto conflicting = EditPostDto.builder()
+                    .keepImageUrls(List.of(existingImg1.getUrl()))
+                    .removeImageUrls(List.of(existingImg2.getUrl()))
+                    .build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, conflicting, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Cannot specify both");
+
+            EditPostDto zeroImages = EditPostDto.builder().replaceImages(true).build();
+            assertThatThrownBy(() -> postService.editPost(samplePostId, zeroImages, null, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("At least 1 image must remain");
+
+            MultipartFile[] threeFiles = new MultipartFile[3];
+            for (int i = 0; i < 3; i++) {
+                threeFiles[i] = mock(MultipartFile.class);
+                when(threeFiles[i].isEmpty()).thenReturn(false);
+            }
+            assertThatThrownBy(() -> postService.editPost(samplePostId, new EditPostDto(), threeFiles, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("more than 4 images");
+
+            verifyNoInteractions(cloudinaryService);
+            verify(postRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should reject SVG or non-image uploads, >5 MB per image / >20 MB total images, and 0-byte named files")
+        void editPost_InvalidImageMimeSizeOrEmptyNamedFile_Rejected() {
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+
+            MultipartFile svgFile = mock(MultipartFile.class);
+            when(svgFile.isEmpty()).thenReturn(false);
+            when(svgFile.getContentType()).thenReturn("image/svg+xml");
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, new EditPostDto(), new MultipartFile[]{svgFile}, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Unsupported image format");
+
+            MultipartFile hugeFile = mock(MultipartFile.class);
+            when(hugeFile.isEmpty()).thenReturn(false);
+            when(hugeFile.getSize()).thenReturn(5L * 1024 * 1024 + 1);
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, new EditPostDto(), new MultipartFile[]{hugeFile}, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Each uploaded image cannot exceed 5 MB");
+
+            MultipartFile[] fiveFilesOf4_5Mb = new MultipartFile[5];
+            for (int i = 0; i < 5; i++) {
+                fiveFilesOf4_5Mb[i] = mock(MultipartFile.class);
+                when(fiveFilesOf4_5Mb[i].isEmpty()).thenReturn(false);
+                when(fiveFilesOf4_5Mb[i].getSize()).thenReturn(4_718_592L);
+            }
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, new EditPostDto(), fiveFilesOf4_5Mb, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Total uploaded images size cannot exceed 20 MB");
+
+            MultipartFile emptyNamed = mock(MultipartFile.class);
+            when(emptyNamed.isEmpty()).thenReturn(true);
+            when(emptyNamed.getOriginalFilename()).thenReturn("broken.png");
+
+            assertThatThrownBy(() -> postService.editPost(samplePostId, new EditPostDto(), new MultipartFile[]{emptyNamed}, "owner_dev"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("cannot be empty");
+
+            verifyNoInteractions(cloudinaryService);
+        }
+
+        @Test
+        @DisplayName("Should clean up newly uploaded Cloudinary images if a later upload or DB save fails")
+        void editPost_UploadOrSaveFails_CleansUpNewCloudinaryImagesAndPreservesOldImages() {
+            String expectedKey = "verified_link:owner_dev:https://newapp.com";
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
+            when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
+
+            MultipartFile file1 = mock(MultipartFile.class);
+            MultipartFile file2 = mock(MultipartFile.class);
+            when(file1.isEmpty()).thenReturn(false);
+            when(file2.isEmpty()).thenReturn(false);
+
+            when(cloudinaryService.uploadImageForPost(file1)).thenReturn(Map.of(
+                    "url", "https://res.cloudinary.com/demo/image/upload/v1/new1.jpg",
+                    "publicId", "new_pub_1"
+            ));
+            when(cloudinaryService.uploadImageForPost(file2))
+                    .thenThrow(new ExternalServiceException("Cloudinary unavailable"));
+            when(cloudinaryService.deleteImage("new_pub_1")).thenReturn(true);
+
+            EditPostDto dto = EditPostDto.builder()
+                    .projectUrl("https://newapp.com")
+                    .replaceImages(true)
+                    .build();
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThatThrownBy(() -> postService.editPost(samplePostId, dto, new MultipartFile[]{file1, file2}, "owner_dev"))
+                        .isInstanceOf(ExternalServiceException.class);
+
+                verify(cloudinaryService).deleteImage("new_pub_1");
+                verify(cloudinaryService, never()).deleteImage("pub_img1");
+                verify(postRepo, never()).save(any());
+                verify(redisTemplate, never()).delete(anyString());
+                verifyNoInteractions(postAsyncService);
+                assertThat(samplePost.getImages()).containsExactly(existingImg1, existingImg2);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
         }
     }
 }

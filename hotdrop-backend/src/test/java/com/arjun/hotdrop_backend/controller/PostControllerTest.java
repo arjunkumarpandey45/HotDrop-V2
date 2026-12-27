@@ -1,7 +1,11 @@
 package com.arjun.hotdrop_backend.controller;
 
+import com.arjun.hotdrop_backend.dto.EditPostDto;
 import com.arjun.hotdrop_backend.dto.LinkVerificationResponseDto;
+import com.arjun.hotdrop_backend.dto.PostResponseDto;
+import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
+import com.arjun.hotdrop_backend.error.ResourceNotFoundException;
 import com.arjun.hotdrop_backend.mapper.ErrorMapper;
 import com.arjun.hotdrop_backend.scheduler.LinkTrackingScheduler;
 import com.arjun.hotdrop_backend.service.PostService;
@@ -14,20 +18,27 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -105,6 +116,143 @@ class PostControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\":\"https://example.com\"}"))
                 .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(postService);
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should return 401 when unauthenticated")
+    void editPost_Unauthenticated_Returns401() throws Exception {
+        SecurityContextHolder.clearContext();
+        currentAuth = null;
+        UUID postId = UUID.randomUUID();
+
+        mockMvc.perform(MockMvcRequestBuilders.multipart("/posts/edit-post/{postId}", postId)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .param("title", "Updated Title"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(postService);
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should update post with multipart fields and optional files")
+    void editPost_AuthenticatedMultipart_Returns200() throws Exception {
+        authenticateAs("creator_dev");
+        UUID postId = UUID.randomUUID();
+
+        MockMultipartFile imageFile = new MockMultipartFile(
+                "files", "updated.png", "image/png", "png-bytes".getBytes()
+        );
+
+        PostResponseDto responseDto = PostResponseDto.builder()
+                .id(postId)
+                .title("Updated App")
+                .description("Updated Description")
+                .projectUrl("https://updated-app.com")
+                .shareUrl("updated-app-123")
+                .imageUrls(List.of("https://res.cloudinary.com/demo/updated.png"))
+                .tags(List.of("java", "spring boot"))
+                .build();
+
+        when(postService.editPost(eq(postId), any(EditPostDto.class), any(), eq("creator_dev")))
+                .thenReturn(responseDto);
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", postId)
+                        .file(imageFile)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "Updated App")
+                        .param("description", "Updated Description")
+                        .param("projectUrl", "https://updated-app.com")
+                        .param("tags", "Java, Spring Boot")
+                        .param("keepImageUrls[0]", "https://res.cloudinary.com/demo/c_fill,w_400/existing.png"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.data.title").value("Updated App"))
+                .andExpect(jsonPath("$.data.projectUrl").value("https://updated-app.com"));
+
+        verify(postService).editPost(
+                eq(postId),
+                org.mockito.ArgumentMatchers.argThat(dto ->
+                        dto.getKeepImageUrls() != null
+                                && dto.getKeepImageUrls().size() == 1
+                                && "https://res.cloudinary.com/demo/c_fill,w_400/existing.png".equals(dto.getKeepImageUrls().get(0))
+                ),
+                any(),
+                eq("creator_dev")
+        );
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should return 403 when non-owner tries to edit")
+    void editPost_NotOwner_Returns403() throws Exception {
+        authenticateAs("other_dev");
+        UUID postId = UUID.randomUUID();
+
+        when(postService.editPost(eq(postId), any(EditPostDto.class), any(), eq("other_dev")))
+                .thenThrow(new AccessDeniedException("Access Denied: You can only edit your own post!!"));
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", postId)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "Tampered"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should return 403 ACCOUNT_BANNED when user is banned")
+    void editPost_BannedUser_Returns403AccountBanned() throws Exception {
+        authenticateAs("banned_dev");
+        UUID postId = UUID.randomUUID();
+
+        when(postService.editPost(eq(postId), any(EditPostDto.class), any(), eq("banned_dev")))
+                .thenThrow(new AccountBannedException("Your account has been banned."));
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", postId)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "Updated"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BANNED"));
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should return 404 when post does not exist")
+    void editPost_PostNotFound_Returns404() throws Exception {
+        authenticateAs("creator_dev");
+        UUID postId = UUID.randomUUID();
+
+        when(postService.editPost(eq(postId), any(EditPostDto.class), any(), eq("creator_dev")))
+                .thenThrow(new ResourceNotFoundException("Post not found!"));
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", postId)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "Updated"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    @DisplayName("PUT /posts/edit-post/{postId} should return 400 when title exceeds 255 characters or UUID invalid")
+    void editPost_ValidationAndInvalidUuid_Returns400() throws Exception {
+        authenticateAs("creator_dev");
+        UUID postId = UUID.randomUUID();
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", postId)
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "a".repeat(256)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.title").exists());
+
+        mockMvc.perform(multipart("/posts/edit-post/{postId}", "not-a-uuid")
+                        .with(req -> { req.setMethod("PUT"); return req; })
+                        .principal(currentAuth)
+                        .param("title", "Valid Title"))
+                .andExpect(status().isBadRequest());
 
         verifyNoInteractions(postService);
     }
