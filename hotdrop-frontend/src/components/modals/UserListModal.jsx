@@ -256,7 +256,7 @@ function UserListModal({
                   />
                   <div className="flex flex-col min-w-0">
                     <span className="text-xs font-bold text-slate-900 truncate group-hover:text-blue-600 transition">
-                      @{hotdropId}
+                      {hotdropId}
                     </span>
                     {name && (
                       <span className="text-[11px] font-medium text-slate-400 truncate">

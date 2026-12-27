@@ -15,6 +15,7 @@ import ImageCropModal from "./ImageCropModal";
 import { useState, useEffect } from "react";
 import dp from "../../assets/dp.jpg";
 import { showErrorToast } from "../../toast/Toast";
+import { MAX_PROFILE_IMAGE_SIZE_MB, validateProfileImageFile } from "../../utils/postHelpers";
 
 const Github = ({ size = 14, className = "" }) => (
   <svg
@@ -134,8 +135,9 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
     e.target.value = "";
     if (!file) return;
 
-    if (file.size > 15 * 1024 * 1024) {
-      showErrorToast("Please select an image smaller than 15MB");
+    const validation = validateProfileImageFile(file);
+    if (!validation.valid) {
+      showErrorToast(validation.error);
       return;
     }
 
@@ -273,7 +275,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 <input
                   type="file"
                   hidden
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   onChange={handleImageChange}
                 />
               </label>
@@ -291,7 +293,7 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 <input
                   type="file"
                   hidden
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   onChange={handleImageChange}
                 />
               </label>
@@ -314,6 +316,9 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
                 </>
               )}
             </div>
+            <p className="text-[11px] text-slate-400 font-medium">
+              Max size: {MAX_PROFILE_IMAGE_SIZE_MB} MB (PNG, JPG, WEBP, GIF)
+            </p>
           </div>
 
           <div className="space-y-5">
@@ -448,6 +453,11 @@ function EditProfileModal({ isOpen, onClose, user, handleUpdate, loading }) {
         imageSrc={imageToCrop}
         onClose={() => setIsCropModalOpen(false)}
         onCropComplete={(croppedFile) => {
+          const validation = validateProfileImageFile(croppedFile);
+          if (!validation.valid) {
+            showErrorToast(validation.error);
+            return;
+          }
           setSelectedFile(croppedFile);
         }}
       />

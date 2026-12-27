@@ -26,6 +26,7 @@ import ShareProfileModal from "../../components/modals/ShareProfileModal";
 import UserPost from "../post/UserPost";
 import dp from "../../assets/dp.jpg";
 import { mergeDeduplicated } from "../../hooks/usePaginatedFetch";
+import { mergeUpdatedPost } from "../../utils/postHelpers";
 
 const getEntityId = (obj) => {
   if (!obj) return "";
@@ -108,6 +109,28 @@ function EditUserProfile() {
   const [showFullImage, setShowFullImage] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const handlePostUpdated = (e) => {
+      const updatedPost = e.detail;
+      if (!updatedPost) return;
+      const updatedId = String(updatedPost.id || updatedPost._id || "");
+      profileCache.clear();
+      setSearchedUser((prev) => {
+        if (!prev || !Array.isArray(prev.posts)) return prev;
+        return {
+          ...prev,
+          posts: prev.posts.map((p) =>
+            String(p.id || p._id || "") === updatedId
+              ? mergeUpdatedPost(p, updatedPost)
+              : p
+          ),
+        };
+      });
+    };
+    window.addEventListener("hotdrop:post-updated", handlePostUpdated);
+    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+  }, []);
 
   useEffect(() => {
     if (isOwnProfile) {

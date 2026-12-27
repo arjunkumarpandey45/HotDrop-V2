@@ -12,9 +12,10 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
+  Pencil,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { useAuthStore } from "../../store/useAuthStore";
+import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import { showDeadLinkToast } from "../../toast/Toast";
 import PostTags from "./PostTags";
 import PostDescription from "./PostDescription";
@@ -39,10 +40,12 @@ function PostCard({
   onViewLikes,
   onPreview,
   onRequireAuth,
+  onEdit,
   showHeaderShare = false,
 }) {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const openEditPost = useUIStore((state) => state.openEditPost);
 
   const [imgIndex, setImgIndex] = useState(0);
   const [isHeartActive, setIsHeartActive] = useState(false);
@@ -56,6 +59,14 @@ function PostCard({
   const isLiked =
     post.liked ??
     (post.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)));
+  const isOwner = Boolean(
+    user &&
+      ((owner.id || owner._id) && (user.id || user._id)
+        ? String(owner.id || owner._id) === String(user.id || user._id)
+        : user.hotdropId &&
+          ownerHandle &&
+          ownerHandle.toLowerCase() === user.hotdropId.toLowerCase())
+  );
   const isLinkDead = post.isLinkDead ?? post.linkDead ?? false;
   const projectLink = post.projectLink || post.projectUrl;
 
@@ -160,15 +171,30 @@ function PostCard({
           </div>
         </button>
 
-        {showHeaderShare && (
-          <button
-            type="button"
-            onClick={handleShareClick}
-            className="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-slate-50 transition-all cursor-pointer"
-            title="Share Project"
-          >
-            <Share2 size={18} />
-          </button>
+        {(isOwner || showHeaderShare) && (
+          <div className="flex items-center gap-1">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => (onEdit ? onEdit(post) : openEditPost(post))}
+                className="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50/70 transition-all cursor-pointer"
+                title="Edit Project"
+                aria-label="Edit Project"
+              >
+                <Pencil size={17} />
+              </button>
+            )}
+            {showHeaderShare && (
+              <button
+                type="button"
+                onClick={handleShareClick}
+                className="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-slate-50 transition-all cursor-pointer"
+                title="Share Project"
+              >
+                <Share2 size={18} />
+              </button>
+            )}
+          </div>
         )}
       </div>
 

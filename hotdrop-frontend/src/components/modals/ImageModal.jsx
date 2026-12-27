@@ -8,10 +8,11 @@ import {
   MessageCircle,
   Share2,
   Trash2,
+  Pencil,
   MoreVertical,
   Loader2,
 } from "lucide-react";
-import { useAuthStore } from "../../store/useAuthStore";
+import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import { formatDistanceToNow } from "date-fns";
 import { parseServerDate } from "../../utils/dateUtils";
 import dp from "../../assets/dp.jpg";
@@ -39,6 +40,7 @@ function ImageModal({
 }) {
   const navigate = useNavigate();
   const { user: currentUser } = useAuthStore();
+  const openEditPost = useUIStore((state) => state.openEditPost);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
@@ -423,8 +425,20 @@ function ImageModal({
                     {menuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 mt-1 bg-white border border-slate-100 rounded-2xl shadow-xl p-1.5 z-30 min-w-[140px] animate-in zoom-in-95 duration-150"
+                        className="absolute right-0 mt-1 bg-white border border-slate-100 rounded-2xl shadow-xl p-1.5 z-30 min-w-[150px] animate-in zoom-in-95 duration-150 space-y-0.5"
                       >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            openEditPost(livePost);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 rounded-xl transition-colors cursor-pointer"
+                        >
+                          <Pencil size={15} className="text-blue-600" />
+                          <span>Edit Project</span>
+                        </button>
                         <button
                           type="button"
                           role="menuitem"
@@ -432,10 +446,10 @@ function ImageModal({
                             setMenuOpen(false);
                             setDeleteConfirm(true);
                           }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
                         >
                           <Trash2 size={15} className="text-red-500" />
-                          <span>Delete projet</span>
+                          <span>Delete Project</span>
                         </button>
                       </div>
                     )}

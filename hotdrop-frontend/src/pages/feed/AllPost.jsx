@@ -20,6 +20,7 @@ import PreviewModal from "../../components/modals/PreviewModal";
 import API from "../../api/Api";
 import { AnimatePresence } from "framer-motion";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
+import { mergeUpdatedPost } from "../../utils/postHelpers";
 
 const shuffleArray = (array) => {
   const shuffled = [...array];
@@ -367,6 +368,21 @@ function AllPost() {
     setImagePost(post);
     setModalIndex(index);
   };
+
+  useEffect(() => {
+    const handlePostUpdated = (e) => {
+      const updatedPost = e.detail;
+      if (!updatedPost) return;
+      const updatedId = String(updatedPost.id || updatedPost._id || "");
+      setImagePost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+    };
+    window.addEventListener("hotdrop:post-updated", handlePostUpdated);
+    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+  }, []);
 
   if (loading) {
     return (

@@ -25,6 +25,7 @@ import SearchModal from "../../components/modals/SearchModal";
 import API from "../../api/Api";
 import { AnimatePresence } from "framer-motion";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
+import { mergeUpdatedPost } from "../../utils/postHelpers";
 
 const searchResultsCache = new Map();
 
@@ -432,6 +433,40 @@ function SearchPage() {
     setImagePost(post);
     setModalIndex(index);
   };
+
+  useEffect(() => {
+    const handlePostUpdated = (e) => {
+      const updatedPost = e.detail;
+      if (!updatedPost) return;
+      const updatedId = String(updatedPost.id || updatedPost._id || "");
+      setPosts((prev) =>
+        prev.map((p) =>
+          String(p.id || p._id || "") === updatedId
+            ? mergeUpdatedPost(p, updatedPost)
+            : p
+        )
+      );
+      setImagePost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+      searchResultsCache.forEach((cached, key) => {
+        if (Array.isArray(cached?.posts)) {
+          searchResultsCache.set(key, {
+            ...cached,
+            posts: cached.posts.map((p) =>
+              String(p.id || p._id || "") === updatedId
+                ? mergeUpdatedPost(p, updatedPost)
+                : p
+            ),
+          });
+        }
+      });
+    };
+    window.addEventListener("hotdrop:post-updated", handlePostUpdated);
+    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+  }, []);
 
   const popularTags = ["React", "NextJS", "TailwindCSS", "NodeJS", "FullStack", "AI"];
 

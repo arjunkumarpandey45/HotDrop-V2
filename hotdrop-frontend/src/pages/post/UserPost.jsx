@@ -1,4 +1,4 @@
-import { useAuthStore } from "../../store/useAuthStore";
+import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import {
   Heart,
   MessageCircle,
@@ -8,9 +8,9 @@ import {
   Globe,
   Lock,
   Trash2,
+  Pencil,
   ExternalLink,
   MoreVertical,
-
   Loader2,
 } from "lucide-react";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
@@ -30,6 +30,7 @@ import { Link } from "react-router-dom";
 import dp from "../../assets/dp.jpg";
 import { useEffect, useState, useRef, useCallback } from "react";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
+import { mergeUpdatedPost } from "../../utils/postHelpers";
 
 function UserPost({
   postsOverride,
@@ -40,6 +41,7 @@ function UserPost({
   onLoadMore,
 }) {
   const { user, userPosts } = useAuthStore();
+  const openEditPost = useUIStore((state) => state.openEditPost);
 
   const [previewUrl, setPreviewUrl] = useState(null);
   const [commentText, setCommentText] = useState("");
@@ -94,6 +96,26 @@ function UserPost({
     const closeMenu = () => setMenuOpen(null);
     window.addEventListener("click", closeMenu);
     return () => window.removeEventListener("click", closeMenu);
+  }, []);
+
+  useEffect(() => {
+    const handlePostUpdated = (e) => {
+      const updatedPost = e.detail;
+      if (!updatedPost) return;
+      const updatedId = String(updatedPost.id || updatedPost._id || "");
+      setImagePost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+      setHoveredPost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+    };
+    window.addEventListener("hotdrop:post-updated", handlePostUpdated);
+    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
   }, []);
 
   const sourcePosts = postsOverride || userPosts || user?.posts || [];
@@ -468,53 +490,73 @@ function UserPost({
           return (
             <div key={pId} className="w-full">
 
-              <button
-                type="button"
-                aria-label="View drop details"
-                className="hidden md:block relative bg-slate-50 rounded-2xl overflow-hidden cursor-pointer aspect-[4/3] group shadow-sm hover:shadow-lg transition-all duration-200 border border-slate-200/60 select-none w-full p-0 text-left"
-                onClick={(e) => handleImageClick(e, post, imgIndex)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleImageClick(e, post, imgIndex);
-                  }
-                }}
+              <div
+                className="hidden md:block relative bg-slate-50 rounded-2xl overflow-hidden aspect-[4/3] group shadow-sm hover:shadow-lg transition-all duration-200 border border-slate-200/60 select-none w-full"
                 onMouseEnter={(e) => handleCardHover(e, post)}
                 onMouseLeave={() => setHoveredPost(null)}
               >
-                {images.length > 0 ? (
-                  <img
-                    src={images[imgIndex]}
-                    className="w-full h-full object-contain p-0.5"
-                    alt={post.title || "Drop"}
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400">
-                    <Globe size={36} />
-                    <span className="text-xs font-bold mt-2">No Screenshot</span>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  aria-label="View drop details"
+                  className="cursor-pointer w-full h-full p-0 border-0 bg-transparent text-left block"
+                  onClick={(e) => handleImageClick(e, post, imgIndex)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleImageClick(e, post, imgIndex);
+                    }
+                  }}
+                >
+                  {images.length > 0 ? (
+                    <img
+                      src={images[imgIndex]}
+                      className="w-full h-full object-contain p-0.5"
+                      alt={post.title || "Drop"}
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                      <Globe size={36} />
+                      <span className="text-xs font-bold mt-2">No Screenshot</span>
+                    </div>
+                  )}
 
-                {isHeartActive && (
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30 animate-in zoom-in-50 fade-out duration-700">
-                    <Heart size={72} className="fill-rose-500 text-rose-500 drop-shadow-[0_10px_25px_rgba(244,63,94,0.7)] animate-pulse" />
-                  </div>
-                )}
+                  {isHeartActive && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30 animate-in zoom-in-50 fade-out duration-700">
+                      <Heart size={72} className="fill-rose-500 text-rose-500 drop-shadow-[0_10px_25px_rgba(244,63,94,0.7)] animate-pulse" />
+                    </div>
+                  )}
 
-                <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
-                  <div className="bg-white/95 text-slate-900 px-4 py-2 rounded-xl shadow-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2">
-                    <span>Click to view details</span>
-                  </div>
-                </div>
-
-                {!user && (
-                  <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] flex items-center justify-center">
-                    <div className="bg-white/90 px-4 py-2 rounded-xl flex items-center gap-2 text-[10px] font-black uppercase shadow-xl">
-                      <Lock size={12} className="text-indigo-600" /> Login to view
+                  <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
+                    <div className="bg-white/95 text-slate-900 px-4 py-2 rounded-xl shadow-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2">
+                      <span>Click to view details</span>
                     </div>
                   </div>
+
+                  {!user && (
+                    <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] flex items-center justify-center">
+                      <div className="bg-white/90 px-4 py-2 rounded-xl flex items-center gap-2 text-[10px] font-black uppercase shadow-xl">
+                        <Lock size={12} className="text-indigo-600" /> Login to view
+                      </div>
+                    </div>
+                  )}
+                </button>
+
+                {!hideOptions && user && (
+                  <button
+                    type="button"
+                    aria-label="Edit Project"
+                    title="Edit Project"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHoveredPost(null);
+                      openEditPost(post);
+                    }}
+                    className="absolute top-2.5 right-2.5 z-20 p-2 rounded-xl bg-white/95 hover:bg-blue-600 text-slate-700 hover:text-white shadow-md opacity-0 group-hover:opacity-100 transition-all cursor-pointer border border-slate-200/80"
+                  >
+                    <Pencil size={14} />
+                  </button>
                 )}
-              </button>
+              </div>
 
               <div className="block md:hidden relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
 
@@ -555,16 +597,30 @@ function UserPost({
                       {menuOpen === pId && (
                         <div
                           role="menu"
-                          className="absolute right-0 mt-1 bg-white border border-slate-100 rounded-2xl shadow-xl p-1.5 z-30 min-w-[140px] animate-in zoom-in-95 duration-150"
+                          className="absolute right-0 mt-1 bg-white border border-slate-100 rounded-2xl shadow-xl p-1.5 z-30 min-w-[150px] animate-in zoom-in-95 duration-150 space-y-0.5"
                         >
                           <button
                             type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMenuOpen(null);
+                              openEditPost(post);
+                            }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 rounded-xl transition-colors cursor-pointer"
+                          >
+                            <Pencil size={15} className="text-blue-600" />
+                            <span>Edit Project</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
                             onClick={(e) => {
                               e.stopPropagation();
                               setDeleteConfirm(post);
                               setMenuOpen(null);
                             }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
                           >
                             <Trash2 size={15} className="text-red-500" />
                             <span>Delete Project</span>

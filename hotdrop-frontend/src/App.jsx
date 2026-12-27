@@ -12,6 +12,7 @@ import OAuth2Redirect from './pages/auth/OAuth2Redirect';
 import Navbar from './components/layout/Navbar';
 import BottomNav from './components/layout/BottomNav';
 import CreatePost from './pages/post/CreatePost';
+import EditPost from './pages/post/EditPost';
 import EditUserProfile from './pages/profile/EditUserProfile';
 import FromShare from './pages/post/FromShare';
 import AllPost from './pages/feed/AllPost';
@@ -70,7 +71,7 @@ function AppLayout() {
   const user = useAuthStore((state) => state.user);
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
-  const { isCreatePostOpen, closeCreatePost } = useUIStore();
+  const { isCreatePostOpen, closeCreatePost, editingPost, closeEditPost } = useUIStore();
 
   const showNavbar = location.pathname === '/' || location.pathname === '/feed';
 
@@ -152,6 +153,14 @@ function AppLayout() {
       {showBottomNav && <BottomNav />}
 
       <CreatePost isOpen={isCreatePostOpen} onClose={closeCreatePost} />
+      {editingPost && (
+        <EditPost
+          key={editingPost.id || editingPost._id}
+          isOpen={Boolean(editingPost)}
+          post={editingPost}
+          onClose={closeEditPost}
+        />
+      )}
     </div>
   );
 }

@@ -20,6 +20,15 @@ import ImageCropModal from "../../components/modals/ImageCropModal";
 import API from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
 import { showPostErrorToast, showPostSuccessToast } from "../../toast/Toast";
+import {
+    MAX_POST_IMAGES,
+    MAX_SINGLE_IMAGE_SIZE_BYTES,
+    MAX_SINGLE_IMAGE_SIZE_MB,
+    MAX_IMAGE_SIZE_BYTES,
+    MAX_IMAGE_SIZE_MB,
+    getFilesTotalBytes,
+    validateImageFiles,
+} from "../../utils/postHelpers";
 
 const PostPreview = ({ data, previews, isOpen, onConfirm, onClose, loading }) => {
     if (!isOpen) return null;
@@ -49,9 +58,9 @@ const PostPreview = ({ data, previews, isOpen, onConfirm, onClose, loading }) =>
 
                 <div className="px-6 py-5 overflow-y-auto max-h-[55vh] space-y-5">
 
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {data.images.length > 0 ? (
-                            data.images.slice(0, 3).map((img, i) => (
+                            data.images.slice(0, MAX_POST_IMAGES).map((img, i) => (
                                 <div
                                     key={`${img.name || 'preview'}-${img.size || i}-${i}`}
                                     className="aspect-video rounded-xl overflow-hidden border border-slate-200/80 shadow-sm bg-slate-100"
@@ -64,7 +73,7 @@ const PostPreview = ({ data, previews, isOpen, onConfirm, onClose, loading }) =>
                                 </div>
                             ))
                         ) : (
-                            <div className="col-span-3 h-24 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center text-slate-400 text-xs font-semibold">
+                            <div className="col-span-2 sm:col-span-4 h-24 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center text-slate-400 text-xs font-semibold">
                                 No Screenshots Attached
                             </div>
                         )}
@@ -283,8 +292,10 @@ const CreatePost = ({ isOpen, onClose }) => {
         e.target.value = "";
         if (rawFiles.length === 0) return;
 
-        if (formData.images.length + rawFiles.length > 3) {
-            showPostErrorToast("Maximum 3 images allowed!");
+        const existingBytes = getFilesTotalBytes(formData.images);
+        const validation = validateImageFiles(rawFiles, formData.images.length, MAX_POST_IMAGES, existingBytes);
+        if (!validation.valid) {
+            showPostErrorToast(validation.error);
             return;
         }
 
@@ -320,6 +331,25 @@ const CreatePost = ({ isOpen, onClose }) => {
     };
 
     const handleCropComplete = (croppedFile) => {
+        if (!croppedFile) {
+            showPostErrorToast("Invalid image file.");
+            return;
+        }
+        if (croppedFile.size === 0) {
+            showPostErrorToast("Selected image file is empty.");
+            return;
+        }
+        if (croppedFile.size > MAX_SINGLE_IMAGE_SIZE_BYTES) {
+            showPostErrorToast(`Each image must be smaller than ${MAX_SINGLE_IMAGE_SIZE_MB} MB.`);
+            return;
+        }
+        const remainingBytes = croppingIndex !== null
+            ? getFilesTotalBytes(formData.images.filter((_, i) => i !== croppingIndex))
+            : getFilesTotalBytes(formData.images);
+        if (remainingBytes + croppedFile.size > MAX_IMAGE_SIZE_BYTES) {
+            showPostErrorToast(`Total images size cannot exceed ${MAX_IMAGE_SIZE_MB} MB.`);
+            return;
+        }
         if (croppingIndex !== null) {
             setFormData((prev) => {
                 const updated = [...prev.images];
@@ -327,6 +357,10 @@ const CreatePost = ({ isOpen, onClose }) => {
                 return { ...prev, images: updated };
             });
         } else {
+            if (formData.images.length >= MAX_POST_IMAGES) {
+                showPostErrorToast(`Maximum ${MAX_POST_IMAGES} images allowed!`);
+                return;
+            }
             setFormData((prev) => ({
                 ...prev,
                 images: [...prev.images, croppedFile],
@@ -561,7 +595,7 @@ const CreatePost = ({ isOpen, onClose }) => {
                                 Screenshots <span className="text-red-500">*</span>
                             </span>
                             <span className="text-[10px] font-semibold text-slate-400">
-                                {formData.images.length}/3 Uploaded
+                                {formData.images.length}/{MAX_POST_IMAGES} Uploaded • {(getFilesTotalBytes(formData.images) / (1024 * 1024)).toFixed(1)}/{MAX_IMAGE_SIZE_MB} MB
                             </span>
                         </div>
 
@@ -606,12 +640,12 @@ const CreatePost = ({ isOpen, onClose }) => {
                                 </div>
                             ))}
 
-                            {formData.images.length < 3 && (
+                            {formData.images.length < MAX_POST_IMAGES && (
                                 <label className="w-20 h-16 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50/50 hover:border-blue-400 transition">
                                     <input
                                         type="file"
                                         multiple
-                                        accept="image/*"
+                                        accept="image/png,image/jpeg,image/webp,image/gif"
                                         onChange={handleImageChange}
                                         className="hidden"
                                     />
@@ -623,7 +657,7 @@ const CreatePost = ({ isOpen, onClose }) => {
                             )}
                         </div>
                         <p className="text-[10px] text-slate-400 mt-2 italic">
-                            At least 1 image required. Max file size: 6MB.
+                            At least 1 image required. Max {MAX_POST_IMAGES} images, {MAX_SINGLE_IMAGE_SIZE_MB} MB per image ({MAX_IMAGE_SIZE_MB} MB total).
                         </p>
                     </div>
                 </div>

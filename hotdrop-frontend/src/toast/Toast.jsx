@@ -388,6 +388,35 @@ const showPostSuccessToast = (title = "Build is live!") => {
   );
 };
 
+const showPostUpdatedToast = (title = "Changes saved!") => {
+  const msg = title;
+  toast(
+    <div className="relative flex items-center gap-3.5 pl-5 pr-4 py-3.5 font-sans overflow-hidden min-w-0 w-full">
+      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-blue-500 via-indigo-500 to-emerald-500" />
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-emerald-500 text-white shadow-lg shadow-blue-500/40 ring-4 ring-blue-500/20">
+        <svg aria-hidden="true" className="h-5 w-5 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+        </svg>
+      </div>
+      <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-black uppercase tracking-wider text-blue-700">Project Updated</span>
+          <span className="text-xs">✨</span>
+        </div>
+        <AutoScrollingText
+          text={msg}
+          className="text-xs font-bold text-slate-800 mt-0.5"
+        />
+      </div>
+    </div>,
+    {
+      ...toastConfig,
+      className: "bg-white/95 backdrop-blur-xl border border-blue-300/90 rounded-3xl shadow-[0_20px_50px_rgba(37,99,235,0.18)] p-0 min-h-[58px]",
+      autoClose: getAutoCloseDuration(msg, 3000),
+    }
+  );
+};
+
 const showPostErrorToast = (errorMsg = "Error occurred!") => {
   if (typeof errorMsg === "string" && errorMsg.toLowerCase().includes("banned")) {
     showBannedToast();
@@ -522,6 +551,7 @@ export {
   showCommentDeletedToast,
   showProjectDeletedToast,
   showPostSuccessToast,
+  showPostUpdatedToast,
   showPostErrorToast,
   showProfileUpdatedToast,
   showSuccessToast,

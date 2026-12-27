@@ -8,6 +8,9 @@ export const useUIStore = create((set) => ({
   isCreatePostOpen: false,
   openCreatePost: () => set({ isCreatePostOpen: true }),
   closeCreatePost: () => set({ isCreatePostOpen: false }),
+  editingPost: null,
+  openEditPost: (post) => set({ editingPost: post }),
+  closeEditPost: () => set({ editingPost: null }),
 }));
 
 export const useAuthStore = create((set, get) => ({
@@ -54,6 +57,27 @@ export const useAuthStore = create((set, get) => ({
             }
           : null,
         userPosts: updatedPosts,
+      };
+    });
+  },
+
+  updatePostLocally: (updatedPost) => {
+    if (!updatedPost) return;
+    const targetId = String(updatedPost.id || updatedPost._id || "");
+    if (!targetId) return;
+    set((state) => {
+      const mergeFn = (p) =>
+        String(p.id || p._id || "") === targetId
+          ? { ...p, ...updatedPost, comments: p.comments, likes: p.likes }
+          : p;
+      return {
+        user: state.user
+          ? {
+              ...state.user,
+              posts: (state.user.posts || []).map(mergeFn),
+            }
+          : null,
+        userPosts: (state.userPosts || []).map(mergeFn),
       };
     });
   },

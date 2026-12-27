@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { useAuthStore } from "../../store/useAuthStore";
+import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import {
   Heart,
   MessageCircle,
@@ -11,6 +11,7 @@ import {
   ExternalLink,
   ArrowLeft,
   Clock,
+  Pencil,
 } from "lucide-react";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import { formatDistanceToNow } from "date-fns";
@@ -24,6 +25,7 @@ import API from "../../api/Api";
 import { showErrorToast, showDeadLinkToast } from "../../toast/Toast";
 import dp from "../../assets/dp.jpg";
 import { AnimatePresence } from "framer-motion";
+import { mergeUpdatedPost } from "../../utils/postHelpers";
 
 
 const postShareCache = new Map();
@@ -31,6 +33,7 @@ const postShareCache = new Map();
 function FromShare() {
   const { postId } = useParams();
   const { user } = useAuthStore();
+  const openEditPost = useUIStore((state) => state.openEditPost);
   const navigate = useNavigate();
 
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -83,6 +86,34 @@ function FromShare() {
         console.error("Fetch single post error:", error);
       });
     }
+  }, [postId]);
+
+  useEffect(() => {
+    const handlePostUpdated = (e) => {
+      const updatedPost = e.detail;
+      if (!updatedPost) return;
+      const updatedId = String(updatedPost.id || updatedPost._id || "");
+      if (postId && updatedId) {
+        if (postShareCache.has(postId)) {
+          postShareCache.set(postId, mergeUpdatedPost(postShareCache.get(postId), updatedPost));
+        }
+        if (updatedPost.shareUrl) {
+          postShareCache.set(updatedPost.shareUrl, updatedPost);
+        }
+      }
+      setPost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+      setImagePost((prev) =>
+        prev && String(prev.id || prev._id || "") === updatedId
+          ? mergeUpdatedPost(prev, updatedPost)
+          : prev
+      );
+    };
+    window.addEventListener("hotdrop:post-updated", handlePostUpdated);
+    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
   }, [postId]);
 
   const toggleExpand = (e) => {
@@ -207,6 +238,14 @@ function FromShare() {
   );
   const owner = post.creator || post.user || {};
   const ownerAvatar = owner.profilePicture || owner.profileImageUrl || dp;
+  const isOwner = Boolean(
+    user &&
+      ((owner.id || owner._id) && (user.id || user._id)
+        ? String(owner.id || owner._id) === String(user.id || user._id)
+        : user.hotdropId &&
+          owner.hotdropId &&
+          owner.hotdropId.toLowerCase() === user.hotdropId.toLowerCase())
+  );
   const projectUrl = post.projectUrl || post.projectLink;
   const isLinkDead = post.linkDead ?? post.isLinkDead ?? false;
   const isLiked = post.liked ?? (post.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)));
@@ -256,6 +295,18 @@ function FromShare() {
                 </div>
               </div>
             </button>
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => openEditPost(post)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 text-[11px] font-bold transition cursor-pointer"
+                title="Edit Project"
+              >
+                <Pencil size={13} />
+                <span>Edit</span>
+              </button>
+            )}
 
           </div>
 
