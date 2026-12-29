@@ -20,6 +20,7 @@ import SearchPage from './pages/Search/SearchPage';
 import NotFoundPage from './pages/error/NotFoundPage';
 import DeveloperAnalytics from './pages/dashboard/DeveloperAnalytics';
 import AccountSettings from './pages/settings/AccountSettings';
+import AdminUsers from './pages/admin/AdminUsers';
 import ContactUs from './pages/contact/ContactUs';
 import WhyHotDrop from './pages/about/WhyHotDrop';
 import { useAuthStore, useUIStore } from './store/useAuthStore';
@@ -188,6 +189,10 @@ const router = createBrowserRouter([
         {
           path: '/developer/dashboard',
           element: <DeveloperAnalytics />,
+        },
+        {
+          path: '/admin/users',
+          element: <AdminUsers />,
         },
         {
           path: '/settings',

@@ -63,7 +63,6 @@ const AccountSettings = () => {
   const [summary, setSummary] = useState(() => cachedAccountSummary);
   const [fetchError, setFetchError] = useState(null);
 
-  // Set Password Form
   const [setPasswordForm, setSetPasswordForm] = useState({
     newPassword: "",
     confirmPassword: "",
@@ -73,7 +72,6 @@ const AccountSettings = () => {
   const [isSubmittingSetPass, setIsSubmittingSetPass] = useState(false);
   const [setPasswordError, setSetPasswordError] = useState("");
 
-  // Change Password Form
   const [changePasswordForm, setChangePasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -85,7 +83,6 @@ const AccountSettings = () => {
   const [isSubmittingChangePass, setIsSubmittingChangePass] = useState(false);
   const [changePasswordError, setChangePasswordError] = useState("");
 
-  // Provider unlinking state & confirmation modal
   const [unlinkingProvider, setUnlinkingProvider] = useState(null);
   const [unlinkModalProvider, setUnlinkModalProvider] = useState(null); // 'GOOGLE' | 'GITHUB' | null
   const [unlinkPassword, setUnlinkPassword] = useState("");
@@ -95,7 +92,6 @@ const AccountSettings = () => {
 
   const authMethodsRef = useRef(null);
 
-  // Fetch linked accounts summary
   const fetchSummary = useCallback(
     async (isRefresh = false) => {
       try {
@@ -155,7 +151,6 @@ const AccountSettings = () => {
     }
   }, [isLoggedIn, isCheckingAuth, fetchSummary, navigate]);
 
-  // Handle URL hash anchor e.g. #auth-methods
   useEffect(() => {
     if (location.hash === "#auth-methods" && authMethodsRef.current) {
       setTimeout(() => {
@@ -167,7 +162,6 @@ const AccountSettings = () => {
     }
   }, [location.hash, loading]);
 
-  // Set password strength and match checks
   const setPassStrength = useMemo(
     () => calculatePasswordStrength(setPasswordForm.newPassword),
     [setPasswordForm.newPassword]
@@ -182,7 +176,6 @@ const AccountSettings = () => {
     [setPasswordForm.newPassword, setPasswordForm.confirmPassword]
   );
 
-  // Change password strength and match checks
   const changePassStrength = useMemo(
     () => calculatePasswordStrength(changePasswordForm.newPassword),
     [changePasswordForm.newPassword]
@@ -197,7 +190,6 @@ const AccountSettings = () => {
     [changePasswordForm.newPassword, changePasswordForm.confirmPassword]
   );
 
-  // Handle Set Password Submit
   const handleSetPassword = async (e) => {
     e.preventDefault();
     setSetPasswordError("");
@@ -242,7 +234,6 @@ const AccountSettings = () => {
     }
   };
 
-  // Handle Change Password Submit
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setChangePasswordError("");
@@ -297,13 +288,11 @@ const AccountSettings = () => {
     }
   };
 
-  // Connect Social Provider
   const handleConnectProvider = (provider) => {
     const providerName = provider?.toUpperCase() === "GOOGLE" ? "Google" : "GitHub";
     showErrorToast(`To connect ${providerName}, sign out and continue from the login page.`);
   };
 
-  // Unlink / Disconnect Social Provider
   const handleUnlinkProvider = (provider) => {
     const isGoogle = provider.toUpperCase() === "GOOGLE";
     const providerName = isGoogle ? "Google" : "GitHub";
@@ -313,7 +302,6 @@ const AccountSettings = () => {
       ? summary.linkedAccounts.length
       : 0;
 
-    // Frontend lockout safeguard
     if (!hasPassword && linkedCount <= 1) {
       const warnMsg = `You cannot disconnect your only login method. Please set a password before unlinking ${providerName}.`;
       showErrorToast(warnMsg);
@@ -324,13 +312,11 @@ const AccountSettings = () => {
     }
 
     if (hasPassword) {
-      // Require password confirmation via modal
       setUnlinkModalProvider(provider.toUpperCase());
       setUnlinkPassword("");
       setShowUnlinkPassword(false);
       setUnlinkError("");
     } else {
-      // No password set, but user has multiple OAuth accounts
       const confirmed = window.confirm(
         `Are you sure you want to disconnect ${providerName}? You will no longer be able to log in with this ${providerName} account.`
       );
@@ -379,7 +365,6 @@ const AccountSettings = () => {
     await executeUnlink(unlinkModalProvider, unlinkPassword);
   };
 
-  // Logout
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
@@ -426,7 +411,6 @@ const AccountSettings = () => {
 
   return (
     <div className="relative min-h-screen w-full max-w-full overflow-x-hidden bg-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 pt-4 pb-24 sm:py-10 px-3.5 sm:px-6 lg:px-8">
-      {/* Background Ambience Glow clipped to prevent mobile viewport blowout */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden -z-10">
         <div className="absolute top-0 left-1/4 h-96 w-96 rounded-full bg-blue-100/60 blur-[120px]" />
         <div className="absolute top-1/3 right-10 h-80 w-80 rounded-full bg-indigo-100/50 blur-[130px]" />
@@ -434,7 +418,6 @@ const AccountSettings = () => {
       </div>
 
       <div className="w-full max-w-4xl mx-auto space-y-4 sm:space-y-8">
-        {/* Top Header Navigation */}
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -463,7 +446,6 @@ const AccountSettings = () => {
           </div>
         </motion.div>
 
-        {/* Global Error Banner */}
         <AnimatePresence>
           {fetchError && (
             <motion.div
@@ -489,7 +471,6 @@ const AccountSettings = () => {
           )}
         </AnimatePresence>
 
-        {/* 1. Profile & Account Overview Hero Card */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
@@ -569,9 +550,7 @@ const AccountSettings = () => {
           </div>
         </motion.div>
 
-        {/* 2. Authentication Methods & Security (All Visible) */}
         <div ref={authMethodsRef} id="auth-methods" className="space-y-6 sm:space-y-8">
-          {/* Lockout Warning Banner if user has only 1 OAuth method and no password */}
           {isSingleMethodOAuth && (
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
@@ -600,7 +579,6 @@ const AccountSettings = () => {
             </motion.div>
           )}
 
-          {/* Card A: Password Security & Management */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -639,7 +617,6 @@ const AccountSettings = () => {
               </div>
             </div>
 
-            {/* Case 1: User does NOT have password -> Set Password Form Visible */}
             {!hasPassword && (
               <form onSubmit={handleSetPassword} className="space-y-4">
                 <div className="rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4 space-y-2">
@@ -660,7 +637,6 @@ const AccountSettings = () => {
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* New Password */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
                       <span>New Password</span>
@@ -696,7 +672,6 @@ const AccountSettings = () => {
                       </button>
                     </div>
 
-                    {/* Password Strength Bar */}
                     {setPasswordForm.newPassword && (
                       <div className="flex items-center gap-1 pt-1">
                         {[1, 2, 3, 4].map((step) => (
@@ -711,7 +686,6 @@ const AccountSettings = () => {
                     )}
                   </div>
 
-                  {/* Confirm Password */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
                       <span>Confirm New Password</span>
@@ -796,7 +770,6 @@ const AccountSettings = () => {
               </form>
             )}
 
-            {/* Case 2: User HAS a password -> Change Password Form Always Visible & Clean */}
             {hasPassword && (
               <form onSubmit={handleChangePassword} className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
@@ -825,7 +798,6 @@ const AccountSettings = () => {
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {/* Current Password */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-slate-700">
@@ -859,7 +831,6 @@ const AccountSettings = () => {
                     </div>
                   </div>
 
-                  {/* New Password */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
                       <span>New Password</span>
@@ -899,7 +870,6 @@ const AccountSettings = () => {
                       </button>
                     </div>
 
-                    {/* Password Strength Bar */}
                     {changePasswordForm.newPassword && (
                       <div className="flex items-center gap-1 pt-1">
                         {[1, 2, 3, 4].map((step) => (
@@ -916,7 +886,6 @@ const AccountSettings = () => {
                     )}
                   </div>
 
-                  {/* Confirm New Password */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
                       <span>Confirm New</span>
@@ -1006,7 +975,6 @@ const AccountSettings = () => {
             )}
           </motion.div>
 
-          {/* Card B: Connected OAuth Social Accounts & Account Linking Guide */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1035,7 +1003,6 @@ const AccountSettings = () => {
                     googleAccount && githubAccount ? "md:grid-cols-2" : "w-full"
                   } gap-4 sm:gap-5`}
                 >
-                {/* Google Card - Only visible when linked */}
                 {googleAccount && (
                   <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-3 sm:space-y-4 shadow-sm hover:shadow-md hover:border-slate-300 transition-all">
                     <div className="flex items-center justify-between">
@@ -1115,7 +1082,6 @@ const AccountSettings = () => {
                   </div>
                 )}
 
-                {/* GitHub Card - Only visible when linked */}
                 {githubAccount && (
                   <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-3 sm:space-y-4 shadow-sm hover:shadow-md hover:border-slate-300 transition-all">
                     <div className="flex items-center justify-between">
@@ -1198,7 +1164,6 @@ const AccountSettings = () => {
                 )}
               </div>
 
-              {/* If one provider is not connected, show instructions to link it */}
               {(!googleAccount || !githubAccount) && (
                 <div className="rounded-xl sm:rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3.5 sm:p-4 flex items-start gap-3">
                   <Sparkles className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
@@ -1214,7 +1179,6 @@ const AccountSettings = () => {
               )}
             </div>
           ) : (
-            /* When neither Google nor GitHub is linked */
             <div className="rounded-2xl sm:rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/50 p-4 sm:p-6 space-y-4">
               <div className="flex items-start gap-3 sm:gap-3.5">
                 <div className="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/20 shrink-0 mt-0.5">
@@ -1266,7 +1230,6 @@ const AccountSettings = () => {
           )}
         </motion.div>
 
-          {/* Card C: Session Management & Sign Out */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1309,7 +1272,6 @@ const AccountSettings = () => {
         </div>
       </div>
 
-      {/* Unlink Provider Password Confirmation Modal */}
       <AnimatePresence>
         {unlinkModalProvider && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">

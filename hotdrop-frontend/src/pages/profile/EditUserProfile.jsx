@@ -340,20 +340,16 @@ function EditUserProfile() {
     }
     if (!targetUserId) return;
 
-    // 1. Snapshot previous state for rollback on error
     const prevFollowingState = isFollowing;
     const prevSearchedUser = searchedUser ? { ...searchedUser } : null;
     const prevAuthUser = useAuthStore.getState().user;
     const prevFollowingList = Array.isArray(prevAuthUser?.following) ? [...prevAuthUser.following] : [];
     const prevFollowingCount = prevAuthUser?.followingCount ?? prevFollowingList.length;
 
-    // 2. Optimistic target state
     const newFollowingState = !prevFollowingState;
 
-    // 3. Update isFollowing immediately (instant button toggle)
     setIsFollowing(newFollowingState);
 
-    // 4. Update searchedUser immediately (instant follower count +1 or -1)
     setSearchedUser((prev) => {
       if (!prev) return prev;
       const currentFollowersCount =
@@ -384,7 +380,6 @@ function EditUserProfile() {
       };
     });
 
-    // 5. Update logged-in user in useAuthStore immediately (instant followingCount +1 or -1)
     useAuthStore.setState((state) => {
       if (!state.user) return state;
       const currentFollowingCount =
@@ -414,7 +409,6 @@ function EditUserProfile() {
       };
     });
 
-    // 6. Background API call with rollback on error
     try {
       const res = await axios.post("/users/follow", {
         userIdToFollow: String(targetUserId),
@@ -448,7 +442,6 @@ function EditUserProfile() {
       }
     } catch (err) {
       console.error("Could not update follow, undoing change:", err);
-      // Rollback to previous state on failure
       setIsFollowing(prevFollowingState);
       setSearchedUser(prevSearchedUser);
       useAuthStore.setState((state) => ({
@@ -911,7 +904,7 @@ function EditUserProfile() {
 
               <div className="flex items-center justify-center sm:justify-end gap-2 text-xs font-bold text-slate-600 shrink-0 w-full sm:w-auto pt-1 sm:pt-0">
                 <span className="flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
-                  📍 India
+                  📍 {displayUser?.location || "India"}
                 </span>
                 <span className="flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
                   <Calendar size={13} className="text-blue-600" /> Joined {formattedJoinedDate}

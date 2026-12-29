@@ -896,7 +896,6 @@ function UserPost({
           );
         })}
       </div>
-      {/* Paginated Load More Trigger */}
       {(hasMore || loadingMore) && (
         <div className="mt-6 flex justify-center w-full">
           <LoadMoreTrigger

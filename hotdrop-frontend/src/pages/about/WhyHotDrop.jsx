@@ -72,7 +72,6 @@ export default function WhyHotDrop() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-50 font-sans pb-16 selection:bg-blue-100 selection:text-blue-900">
-      {/* Top Header Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
@@ -95,7 +94,6 @@ export default function WhyHotDrop() {
             </span>
           </div>
 
-          {/* Quick Anchor Links */}
           <nav className="hidden lg:flex items-center gap-6 text-xs font-bold text-slate-600" aria-label="Page Sections">
             <a href="#what-is-hotdrop" className="hover:text-blue-600 transition">What Is HotDrop</a>
             <a href="#how-it-works" className="hover:text-blue-600 transition">How It Works</a>
@@ -133,10 +131,8 @@ export default function WhyHotDrop() {
         </div>
       </header>
 
-      {/* Main Content Container */}
       <main className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-14 space-y-20 sm:space-y-28">
         
-        {/* SECTION A: Hero Section */}
         <section id="hero" className="text-center space-y-6 sm:space-y-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-3.5 py-1 text-xs font-bold text-orange-700 shadow-2xs">
             <Flame className="h-3.5 w-3.5 text-orange-500 fill-orange-500" />
@@ -185,7 +181,6 @@ export default function WhyHotDrop() {
             )}
           </div>
 
-          {/* Authentic HotDrop Card Preview Mockup */}
           <div className="pt-6 max-w-xl mx-auto">
             <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xl shadow-slate-200/50 text-left space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -217,7 +212,6 @@ export default function WhyHotDrop() {
                 </p>
               </div>
 
-              {/* Detected Tech Stack Tags */}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                   <Code2 className="h-3 w-3" /> React
@@ -256,10 +250,8 @@ export default function WhyHotDrop() {
           </div>
         </section>
 
-        {/* SECTIONS B through G, plus Final CTA Section (from WhyHotDropSection) */}
         <WhyHotDropSection showCta={true} />
 
-        {/* SECTION H: Frequently Asked Questions (FAQ) */}
         <section id="faq" className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-sm space-y-8">
           <div className="text-center max-w-xl mx-auto space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-0.5 text-[11px] font-bold text-blue-700">
@@ -316,7 +308,6 @@ export default function WhyHotDrop() {
             })}
           </div>
 
-          {/* Need help footer note */}
           <div className="text-center border-t border-slate-100 pt-6">
             <p className="text-xs text-slate-500 font-medium">
               Have a specific question not covered here?{" "}
@@ -329,11 +320,9 @@ export default function WhyHotDrop() {
 
       </main>
 
-      {/* SECTION J: Production-Ready Developer Footer */}
       <footer className="mt-20 border-t border-slate-200/90 bg-white pt-12 pb-8">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {/* Column 1: Brand & Tagline */}
             <div className="space-y-3">
               <Link to="/" className="flex items-center tracking-tight">
                 <span className="text-lg font-black uppercase text-orange-500">HOT</span>
@@ -350,7 +339,6 @@ export default function WhyHotDrop() {
               </div>
             </div>
 
-            {/* Column 2: Platform Links */}
             <div className="space-y-2.5">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">Platform</h4>
               <ul className="space-y-2 text-xs font-semibold text-slate-600">
@@ -361,7 +349,6 @@ export default function WhyHotDrop() {
               </ul>
             </div>
 
-            {/* Column 3: Account & Support */}
             <div className="space-y-2.5">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">Developer Account</h4>
               <ul className="space-y-2 text-xs font-semibold text-slate-600">
@@ -380,7 +367,6 @@ export default function WhyHotDrop() {
               </ul>
             </div>
 
-            {/* Column 4: Trust & Transparency */}
             <div className="space-y-2.5">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">Trust & Transparency</h4>
               <p className="text-[11px] text-slate-500 font-medium leading-relaxed">

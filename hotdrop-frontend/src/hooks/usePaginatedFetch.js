@@ -1,10 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import API from "../api/Api";
 
-/**
- * Default key extractor to ensure unique keys for React rendering
- * and prevent duplicate items when paginated pages overlap or append.
- */
 export const defaultKeyExtractor = (item) => {
   if (!item) return null;
   if (typeof item !== "object") return String(item);
@@ -21,29 +17,20 @@ export const defaultKeyExtractor = (item) => {
   );
 };
 
-/**
- * Deduplicate and append incoming items to existing items using a Map.
- * - Preserves existing items' original insertion order.
- * - If an item with the same key already exists, updates it with latest incoming data.
- * - If new, appends it to the list.
- */
 export const mergeDeduplicated = (existingItems = [], incomingItems = [], keyExtractor = defaultKeyExtractor) => {
   const map = new Map();
 
-  // 1. Existing items
   existingItems.forEach((item, idx) => {
     const key = keyExtractor(item);
     const keyStr = key !== null && key !== undefined ? String(key) : `existing_${idx}`;
     map.set(keyStr, item);
   });
 
-  // 2. Incoming items (updates existing or appends if new)
   incomingItems.forEach((item, idx) => {
     const key = keyExtractor(item);
     const keyStr = key !== null && key !== undefined ? String(key) : `incoming_${idx}`;
     if (map.has(keyStr)) {
       const existing = map.get(keyStr);
-      // Merge properties if object, else replace
       map.set(
         keyStr,
         typeof item === "object" && item !== null && typeof existing === "object" && existing !== null
@@ -58,25 +45,11 @@ export const mergeDeduplicated = (existingItems = [], incomingItems = [], keyExt
   return Array.from(map.values());
 };
 
-/**
- * Parse paginated response from backend.
- * Handles both Spring Boot Page representation:
- * {
- *   content: [...items],
- *   pageNumber: 0,
- *   pageSize: 10,
- *   totalElements: 42,
- *   totalPages: 5,
- *   isLastPage: false
- * }
- * and wrapped forms (response.data.data, response.data, or fallback array).
- */
 export const parsePaginatedResponse = (resData, fallbackPage = 0, fallbackSize = 10) => {
   const payload = resData?.data !== undefined && !Array.isArray(resData) && typeof resData === "object" && resData.data !== null && (resData.data.content !== undefined || Array.isArray(resData.data))
     ? resData.data
     : resData;
 
-  // Fallback for plain array
   if (Array.isArray(payload)) {
     return {
       content: payload,
@@ -123,20 +96,6 @@ export const parsePaginatedResponse = (resData, fallbackPage = 0, fallbackSize =
   };
 };
 
-/**
- * Custom React hook for seamless paginated data fetching with Infinite Scroll and "Load More".
- *
- * @param {Object} options
- * @param {string|null} options.url - API endpoint (e.g. `/users/${userId}/get-all-followers`)
- * @param {Object} [options.params] - Additional query params to send with request
- * @param {number} [options.pageSize=10] - Number of items per page
- * @param {boolean} [options.enabled=true] - Whether to fetch automatically
- * @param {Array} [options.initialItems=[]] - Initial items if pre-populated
- * @param {Function} [options.keyExtractor] - Deduplication key extractor
- * @param {Function} [options.transformItem] - Optional item transformer/mapper
- * @param {Function} [options.onSuccess] - Callback when page fetch succeeds
- * @param {Function} [options.fetcher] - Custom fetcher function override
- */
 export function usePaginatedFetch({
   url,
   params = {},
@@ -157,7 +116,6 @@ export function usePaginatedFetch({
   const [totalElements, setTotalElements] = useState(initialItems?.length || 0);
   const [totalPages, setTotalPages] = useState(1);
 
-  // Stable references for props to avoid unnecessary effect triggers
   const paramsRef = useRef(params);
   const transformRef = useRef(transformItem);
   const onSuccessRef = useRef(onSuccess);
@@ -174,14 +132,10 @@ export function usePaginatedFetch({
 
   const abortControllerRef = useRef(null);
 
-  /**
-   * Internal fetch method
-   */
   const fetchPage = useCallback(
     async (pageToFetch, isInitial = false) => {
       if (!enabled || !url) return;
 
-      // Abort previous in-flight request if any
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -221,10 +175,8 @@ export function usePaginatedFetch({
 
         setItems((prev) => {
           if (isInitial || pageToFetch === 0) {
-            // Deduplicate incoming page 0 in case of duplicate keys
             return mergeDeduplicated([], mappedContent, keyExtractorRef.current);
           }
-          // Append with deduplication
           return mergeDeduplicated(prev, mappedContent, keyExtractorRef.current);
         });
 
@@ -253,9 +205,6 @@ export function usePaginatedFetch({
     [enabled, url, pageSize]
   );
 
-  /**
-   * Reset & Refetch initial page when url or enabled state changes
-   */
   useEffect(() => {
     if (!enabled || !url) {
       if (!enabled) {
@@ -277,27 +226,18 @@ export function usePaginatedFetch({
     };
   }, [url, enabled, fetchPage]);
 
-  /**
-   * Load next page
-   */
   const loadMore = useCallback(() => {
     if (loading || loadingMore || !hasMore) return;
     const nextPage = page + 1;
     fetchPage(nextPage, false);
   }, [loading, loadingMore, hasMore, page, fetchPage]);
 
-  /**
-   * Manual refresh (resets to page 0)
-   */
   const refresh = useCallback(() => {
     setPage(0);
     setHasMore(true);
     return fetchPage(0, true);
   }, [fetchPage]);
 
-  /**
-   * Manual reset to clean state
-   */
   const reset = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -310,9 +250,6 @@ export function usePaginatedFetch({
     setError(null);
   }, []);
 
-  /**
-   * IntersectionObserver sentinel ref for Infinite Scroll
-   */
   const observerInstance = useRef(null);
   const sentinelRef = useCallback(
     (node) => {
@@ -339,9 +276,6 @@ export function usePaginatedFetch({
     [loading, loadingMore, hasMore, loadMore]
   );
 
-  /**
-   * Container onScroll listener helper (alternative to IntersectionObserver)
-   */
   const handleScroll = useCallback(
     (element) => {
       if (!element || loading || loadingMore || !hasMore) return;

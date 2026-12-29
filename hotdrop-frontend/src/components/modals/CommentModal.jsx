@@ -26,7 +26,6 @@ function CommentModal({
 
   const postId = post?.id || post?._id;
 
-  // Paginated comments fetch
   const {
     items: localComments,
     setItems: setLocalComments,
@@ -55,7 +54,6 @@ function CommentModal({
     },
   });
 
-  // Keep synced if parent post comments change (e.g., initial load or comment added)
   useEffect(() => {
     if (Array.isArray(post?.comments) && post.comments.length > 0) {
       setLocalComments((prev) => mergeDeduplicated(post.comments, prev));
@@ -222,7 +220,6 @@ function CommentModal({
             );
           })}
 
-          {/* Infinite scroll sentinel & load more button */}
           <LoadMoreTrigger
             hasMore={hasMore}
             loadingMore={loadingMore}

@@ -80,7 +80,6 @@ function SearchPage() {
       return;
     }
 
-    // If requesting next page and no more items, strictly abort
     if (pageNum > 0 && !hasMoreRef.current) {
       isFetchingRef.current = false;
       return;
@@ -218,7 +217,6 @@ function SearchPage() {
 
   const [sentinelNode, setSentinelNode] = useState(null);
 
-  // Observer sentinel for seamless infinite scrolling
   useEffect(() => {
     if (!sentinelNode || !hasMore || loading || fetchingMore) return;
 
@@ -242,7 +240,6 @@ function SearchPage() {
     };
   }, [sentinelNode, hasMore, loading, fetchingMore, loadNextPage]);
 
-  // Container onScroll listener
   const handleContainerScroll = useCallback(
     (e) => {
       const el = e.currentTarget;
@@ -256,7 +253,6 @@ function SearchPage() {
     [loadNextPage, fetchingMore, loading]
   );
 
-  // Window onScroll listener as fallback for window/body-level scrolling
   useEffect(() => {
     const handleWindowScroll = () => {
       if (isFetchingRef.current || !hasMoreRef.current || fetchingMore || loading || !query) return;
@@ -586,7 +582,6 @@ function SearchPage() {
               </div>
             </div>
           ) : (
-            /* SEARCH POSTS LIST */
             posts.map((post) => (
               <PostCard
                 key={post.id || post._id}
@@ -616,20 +611,17 @@ function SearchPage() {
 
         </div>
 
-        {/* RIGHT SPONSOR (100% Independent Scroll Column) */}
         <div className="hidden lg:block h-full overflow-y-auto pt-2 pb-6 pr-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           <Sponser />
         </div>
 
       </div>
 
-      {/* AUTH REQUIRED MODAL */}
       <AuthRequiredModal
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
       />
 
-      {/* MODALS */}
       <AnimatePresence>
         {previewUrl && (
           <PreviewModal key={previewUrl} url={previewUrl} onClose={() => setPreviewUrl(null)} />
@@ -673,7 +665,6 @@ function SearchPage() {
         />
       )}
 
-      {/* TECH TOPICS FILTER POPUP MODAL */}
       <TechFilterModal
         isOpen={showFilterModal}
         onClose={() => setShowFilterModal(false)}
@@ -683,7 +674,6 @@ function SearchPage() {
       {sharePost && <ShareModal post={sharePost} onClose={() => setSharePost(null)} />}
       {likePost && <LikeModal post={likePost} onClose={() => setLikePost(null)} />}
 
-      {/* LIVE SEARCH & SUGGESTIONS MODAL */}
       <SearchModal 
         isOpen={isSearchModalOpen} 
         onClose={() => setIsSearchModalOpen(false)} 

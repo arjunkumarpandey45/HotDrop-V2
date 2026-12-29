@@ -226,7 +226,6 @@ export default function WhyHotDropSection({ showCta = true }) {
 
   return (
     <div className="space-y-16 sm:space-y-24">
-      {/* SECTION B: What Is HotDrop? */}
       <section id="what-is-hotdrop" className="space-y-6">
         <div className="mx-auto max-w-3xl text-center space-y-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-200/90 bg-blue-50/90 px-3.5 py-1 text-xs font-bold text-blue-700 shadow-2xs">
@@ -243,7 +242,6 @@ export default function WhyHotDropSection({ showCta = true }) {
           </p>
         </div>
 
-        {/* 4 Core Pillars Grid */}
         <div className="grid gap-6 md:grid-cols-2 pt-4">
           {PILLARS.map((pillar) => {
             const IconComponent = pillar.icon;
@@ -285,7 +283,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION C: How It Works */}
       <section id="how-it-works" className="space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-50 border border-purple-200 px-3 py-0.5 text-[11px] font-bold text-purple-700">
@@ -330,7 +327,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION D: Key Features */}
       <section id="features" className="space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-3 py-0.5 text-[11px] font-bold text-indigo-700">
@@ -375,7 +371,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION E: Why Developers Use HotDrop */}
       <section id="use-cases" className="space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -418,7 +413,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION F: HotDrop vs. GitHub and LinkedIn */}
       <section id="comparison" className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-sm space-y-8">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -481,7 +475,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION G: Verification and Trust */}
       <section id="verification" className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-10 shadow-sm space-y-6">
         <div className="text-center max-w-2xl mx-auto space-y-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -547,7 +540,6 @@ export default function WhyHotDropSection({ showCta = true }) {
         </div>
       </section>
 
-      {/* SECTION I: Final Call To Action */}
       {showCta && (
         <section id="cta" className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-8 sm:p-12 text-white shadow-xl shadow-slate-900/10">
           <div className="absolute right-0 top-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-blue-500/20 blur-3xl pointer-events-none" />

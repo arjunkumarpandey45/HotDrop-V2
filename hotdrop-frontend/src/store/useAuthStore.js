@@ -4,6 +4,16 @@ import { useFeedStore } from "./useFeedStore";
 
 let inFlightCheckAuthPromise = null;
 
+export function isAdminUser(user) {
+  const roles = user?.roles;
+  if (!Array.isArray(roles)) return false;
+  return roles.some((role) => {
+    const raw = typeof role === "string" ? role : role?.roleName || role?.authority || "";
+    const normalized = String(raw).trim().toUpperCase();
+    return normalized === "ADMIN" || normalized === "ROLE_ADMIN";
+  });
+}
+
 export const useUIStore = create((set) => ({
   isCreatePostOpen: false,
   openCreatePost: () => set({ isCreatePostOpen: true }),
@@ -82,7 +92,7 @@ export const useAuthStore = create((set, get) => ({
     });
   },
 
-  login: async (identifier, password) => {
+  login: async (identifier, password, location = null) => {
     try {
       const hotdropIdOrEmail = identifier.trim();
 
@@ -93,10 +103,15 @@ export const useAuthStore = create((set, get) => ({
         };
       }
 
-      const res = await api.post("/auth/login", {
+      const payloadBody = {
         hotdropIdOrEmail,
         password,
-      });
+      };
+      if (typeof location === "string" && location.trim()) {
+        payloadBody.location = location.trim();
+      }
+
+      const res = await api.post("/auth/login", payloadBody);
 
       const payload = res.data?.data || res.data;
       const userData = payload?.user || payload;

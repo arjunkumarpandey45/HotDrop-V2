@@ -34,7 +34,6 @@ function ImageCropModal({
   const pinchDistRef = useRef(0);
   const zoomStartRef = useRef(1);
 
-  // Sync aspect ratio prop
   useEffect(() => {
     if (aspectRatio && ASPECT_RATIOS[aspectRatio]) {
       setCurrentRatio(aspectRatio);
@@ -45,7 +44,6 @@ function ImageCropModal({
   const CROP_BOX_W = config.width;
   const CROP_BOX_H = config.height;
 
-  // Calculate base scale so the image completely fills the crop box
   const baseScale =
     imgDimensions.width && imgDimensions.height
       ? Math.max(
@@ -58,7 +56,6 @@ function ImageCropModal({
   const scaledWidth = imgDimensions.width * currentScale;
   const scaledHeight = imgDimensions.height * currentScale;
 
-  // Clamp pan so the image always covers the entire crop box without black borders
   const clampPan = useCallback(
     (x, y, scale = currentScale, boxW = CROP_BOX_W, boxH = CROP_BOX_H) => {
       if (!imgDimensions.width || !imgDimensions.height) return { x: 0, y: 0 };
@@ -74,7 +71,6 @@ function ImageCropModal({
     [currentScale, imgDimensions.width, imgDimensions.height, CROP_BOX_W, CROP_BOX_H]
   );
 
-  // Center image when imageSrc or currentRatio changes or modal opens
   useEffect(() => {
     if (!isOpen || !imageSrc) return;
     setImageLoaded(false);
@@ -92,14 +88,12 @@ function ImageCropModal({
     img.src = imageSrc;
   }, [isOpen, imageSrc, currentRatio]);
 
-  // Handle Zoom change — zooms symmetrically into the center of the crop viewport
   const handleZoomChange = useCallback(
     (newZoom) => {
       const clampedZoom = Math.min(3, Math.max(1, newZoom));
       const newScale = baseScale * clampedZoom;
       const scaleRatio = currentScale > 0 ? newScale / currentScale : 1;
 
-      // Scale pan relative to center
       const currentP = panRef.current;
       const unclampedX = currentP.x * scaleRatio;
       const unclampedY = currentP.y * scaleRatio;
@@ -113,7 +107,6 @@ function ImageCropModal({
     [baseScale, currentScale, clampPan]
   );
 
-  // Mouse drag handlers
   const handleMouseDown = (e) => {
     e.preventDefault();
     isDraggingRef.current = true;
@@ -142,7 +135,6 @@ function ImageCropModal({
     setIsDragging(false);
   }, []);
 
-  // Touch drag & pinch handlers
   const handleTouchStart = (e) => {
     if (e.touches.length === 1) {
       isDraggingRef.current = true;
@@ -192,7 +184,6 @@ function ImageCropModal({
     pinchDistRef.current = 0;
   }, []);
 
-  // Attach global drag listeners while dragging
   useEffect(() => {
     if (isDragging) {
       window.addEventListener("mousemove", handleMouseMove);
@@ -210,7 +201,6 @@ function ImageCropModal({
     };
   }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd]);
 
-  // Wheel zoom handler on crop viewport
   useEffect(() => {
     const el = cropBoxRef.current;
     if (!el) return;
@@ -225,7 +215,6 @@ function ImageCropModal({
     return () => el.removeEventListener("wheel", onWheel);
   }, [handleZoomChange]);
 
-  // Reset to default zoom and centered position
   const handleReset = () => {
     setZoom(1);
     zoomRef.current = 1;
@@ -233,7 +222,6 @@ function ImageCropModal({
     panRef.current = { x: 0, y: 0 };
   };
 
-  // Export cropped image slice with pixel-perfect match to viewport
   const handleApplyCrop = () => {
     if (!imageLoaded || !imgRef.current) return;
 
@@ -302,7 +290,6 @@ function ImageCropModal({
       <div className="fixed inset-0" onClick={onClose} />
 
       <div className="relative z-10 w-full max-w-sm rounded-3xl bg-white border border-slate-100 shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-        {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/50">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">{title}</h3>
@@ -319,7 +306,6 @@ function ImageCropModal({
           </button>
         </div>
 
-        {/* Aspect Ratio Picker (if allowed) */}
         {allowAspectChange && (
           <div className="px-5 pt-3 flex items-center justify-center gap-1.5">
             {Object.keys(ASPECT_RATIOS).map((ratioKey) => (
@@ -345,7 +331,6 @@ function ImageCropModal({
           </div>
         )}
 
-        {/* Crop Viewport */}
         <div className="p-4 sm:p-5 flex flex-col items-center">
           <div
             ref={cropBoxRef}
@@ -376,14 +361,12 @@ function ImageCropModal({
               />
             )}
 
-            {/* Mask with darkened outer area */}
             <div
               className={`pointer-events-none absolute inset-0 border-2 border-white/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.6)] ${
                 isCircle ? "rounded-full" : "rounded-2xl"
               }`}
             />
 
-            {/* Crosshair guidelines */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-30">
               <div className="w-full h-px bg-white/70" />
               <div className="h-full w-px bg-white/70 absolute" />
@@ -394,7 +377,6 @@ function ImageCropModal({
             Drag to reposition • Scroll or use slider to zoom
           </p>
 
-          {/* Controls: Zoom slider & Reset */}
           <div className="w-full mt-3.5 space-y-1.5">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-600 px-1">
               <span>Zoom</span>
@@ -442,7 +424,6 @@ function ImageCropModal({
           </div>
         </div>
 
-        {/* Footer Actions */}
         <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
           <button
             type="button"

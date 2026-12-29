@@ -72,7 +72,6 @@ function AllPost() {
   const hasMoreRef = useRef(storeHasMore);
 
   const fetchGlobalFeed = useCallback(async (pageNum = 0, search = "") => {
-    // If requesting next page and no more items, strictly abort
     if (pageNum > 0 && !hasMoreRef.current) {
       isFetchingRef.current = false;
       return;
@@ -186,7 +185,6 @@ function AllPost() {
 
   const [sentinelNode, setSentinelNode] = useState(null);
 
-  // Observer sentinel for seamless infinite scrolling
   useEffect(() => {
     if (!sentinelNode || !hasMore || loading) return;
 
@@ -210,7 +208,6 @@ function AllPost() {
     };
   }, [sentinelNode, hasMore, loading, loadNextPage]);
 
-  // Container onScroll listener
   const handleContainerScroll = useCallback(
     (e) => {
       const el = e.currentTarget;
@@ -265,7 +262,6 @@ function AllPost() {
       return p;
     };
 
-    // Instant UI update: turns red immediately and counter increments immediately
     setPosts((prev) => prev.map(applyOptimistic));
     setImagePost((prev) => (prev ? applyOptimistic(prev) : null));
     setLikePost((prev) => (prev ? applyOptimistic(prev) : null));
@@ -295,7 +291,6 @@ function AllPost() {
       }
     } catch (err) {
       console.error("Could not update like, undoing change:", err);
-      // Revert back immediately if error occurs
       const rollback = (p) => {
         const pId = p.id || p._id;
         if (String(pId) === String(postId)) {
@@ -462,27 +457,23 @@ function AllPost() {
 
         </div>
 
-        {/* RIGHT SPONSOR / TECH STACK PANEL (100% Independent Scroll Column) */}
         <div className="hidden lg:block h-full overflow-y-auto pt-2 pb-6 pr-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           <Sponser />
         </div>
 
       </div>
 
-      {/* AUTH REQUIRED POPUP MODAL */}
       <AuthRequiredModal
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
       />
 
-      {/* TECH TOPICS FILTER POPUP MODAL */}
       <TechFilterModal
         isOpen={showFilterModal}
         onClose={() => setShowFilterModal(false)}
         onSelectTag={handleFilterTopic}
       />
 
-      {/* MODALS SYNCED WITH POSTS STATE */}
       <AnimatePresence>
         {previewUrl && (
           <PreviewModal key={previewUrl} url={previewUrl} onClose={() => setPreviewUrl(null)} />

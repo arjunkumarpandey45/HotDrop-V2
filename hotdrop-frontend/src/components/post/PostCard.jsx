@@ -149,7 +149,6 @@ function PostCard({
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/70 shadow-sm hover:shadow-xl transition-all duration-500 overflow-hidden flex flex-col group/card">
-      {/* HEADER */}
       <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100/60">
         <button
           type="button"
@@ -198,7 +197,6 @@ function PostCard({
         )}
       </div>
 
-      {/* MEDIA AREA */}
       {images.length > 0 && (
         <div className="relative mx-2 sm:mx-4 mt-2 sm:mt-3 bg-slate-950 rounded-2xl aspect-[16/9] flex items-center justify-center overflow-hidden border border-slate-900 group/img w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)]">
           <button
@@ -274,9 +272,7 @@ function PostCard({
         </div>
       )}
 
-      {/* POST CONTENT BODY */}
       <div className="p-4 sm:p-5 flex flex-col">
-        {/* TITLE & TAGS */}
         <div className="flex items-start justify-between gap-3 mb-3 flex-wrap sm:flex-nowrap">
           <h3 className="group/title text-sm sm:text-base font-black uppercase text-slate-900 tracking-tight leading-snug min-w-0 flex-1">
             {post.title}

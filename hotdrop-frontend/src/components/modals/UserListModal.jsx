@@ -24,7 +24,6 @@ function UserListModal({
 
   const isFollowingType = type === "following";
 
-  // 2. Paginated Fetch with deduplication and infinite scroll
   const endpoint = isFollowingType
     ? `/users/${userId}/get-all-following`
     : `/users/${userId}/get-all-followers`;
@@ -46,7 +45,6 @@ function UserListModal({
     initialItems: Array.isArray(initialList) ? initialList : [],
   });
 
-  // 3. Annotate users with current follow status
   const users = useMemo(() => {
     const isOwnFollowingModal = isFollowingType && currentUserId && String(currentUserId) === String(userId);
 
@@ -96,7 +94,6 @@ function UserListModal({
       userObj.isFollowing ?? userObj.following ?? userObj.isFollowedByMe ?? false;
     const optimisticStatus = !prevStatus;
 
-    // Instant optimistic update in user list
     setUsers((prev) =>
       prev.map((u) => {
         const uId = u.id || u._id || u.userId || u.targetUserId;
@@ -112,7 +109,6 @@ function UserListModal({
       })
     );
 
-    // Instant optimistic update for parent counters and auth store
     if (onFollowStatusChange) {
       onFollowStatusChange(targetUserId, optimisticStatus);
     }
@@ -164,9 +160,7 @@ function UserListModal({
       }
     } catch (err) {
       console.error(`Follow error in UserListModal (${type}):`, err);
-      // Rollback list
       setUsers(previousUsers);
-      // Rollback parent counters and store
       if (onFollowStatusChange) {
         onFollowStatusChange(targetUserId, prevStatus);
       }
@@ -284,7 +278,6 @@ function UserListModal({
             );
           })}
 
-          {/* Infinite scroll sentinel and load more trigger */}
           <LoadMoreTrigger
             hasMore={hasMore}
             loadingMore={loadingMore}

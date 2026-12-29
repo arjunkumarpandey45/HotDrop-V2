@@ -1,18 +1,5 @@
 import { Loader2 } from "lucide-react";
 
-/**
- * Reusable LoadMore / Infinite Scroll Trigger component
- *
- * @param {Object} props
- * @param {boolean} props.hasMore - Whether more items are available
- * @param {boolean} props.loadingMore - Whether next page is currently loading
- * @param {Function} props.onLoadMore - Function to trigger next page fetch
- * @param {Function|Object} [props.sentinelRef] - Ref callback for IntersectionObserver
- * @param {string} [props.label="Load More"] - Button text
- * @param {boolean} [props.showEndMessage=false] - Whether to show "No more items" message
- * @param {string} [props.endMessage="No more items"] - Message when end is reached
- * @param {"button"|"auto"|"both"} [props.mode="both"] - "auto" for pure infinite scroll, "button" for manual, "both" for auto with button fallback
- */
 export function LoadMoreTrigger({
   hasMore,
   loadingMore,

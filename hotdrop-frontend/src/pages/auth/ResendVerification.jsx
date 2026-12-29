@@ -21,7 +21,6 @@ const ResendVerification = () => {
   const [countdown, setCountdown] = useState(0);
   const [isAlreadyVerified, setIsAlreadyVerified] = useState(false);
 
-  // Countdown timer for resend cooldown
   useEffect(() => {
     if (countdown <= 0) return;
     const timer = setTimeout(() => {
@@ -79,7 +78,6 @@ const ResendVerification = () => {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50">
-      {/* Background blur shapes */}
       <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-blue-200 blur-[120px] opacity-50" />
       <div className="absolute right-0 top-0 h-96 w-96 rounded-full bg-cyan-200 blur-[120px] opacity-40" />
       <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-indigo-200 blur-[100px] opacity-40" />
@@ -91,7 +89,6 @@ const ResendVerification = () => {
           transition={{ duration: 0.45 }}
           className="relative z-10 w-full max-w-sm"
         >
-          {/* Header */}
           <div className="mb-4 text-center">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-white/80 px-3 py-1 shadow-sm backdrop-blur-sm mb-2">
               
@@ -113,9 +110,7 @@ const ResendVerification = () => {
             </p>
           </div>
 
-          {/* Card */}
           <div className="relative overflow-hidden rounded-[24px] border border-white/40 bg-white/80 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.08)] backdrop-blur-xl">
-            {/* Loading Overlay */}
             <AnimatePresence>
               {loading && (
                 <motion.div

@@ -1,12 +1,3 @@
-/**
- * Robust date parsing utility for dates sent from backend.
- * Handles:
- * - ISO strings with timezone offsets (Z or +HH:mm)
- * - ISO strings without timezone offsets (compares UTC vs local distance to current time)
- * - Jackson serialization arrays [year, month, day, hour, min, sec, nano]
- * - Epoch millisecond numbers
- * - JavaScript Date instances
- */
 export const parseServerDate = (dateVal) => {
   if (!dateVal) return null;
   if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
@@ -46,10 +37,6 @@ export const parseServerDate = (dateVal) => {
   return null;
 };
 
-/**
- * Returns human-readable relative time for notifications and activity items:
- * "just now", "1m", "5m", "2h", "3d", or formatted date.
- */
 export const formatNotificationTime = (dateVal) => {
   const date = parseServerDate(dateVal);
   if (!date) return "just now";

@@ -18,6 +18,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import API from "../../api/Api";
 import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
 import { showErrorToast } from "../../toast/Toast";
+import { getBrowserLocation } from "../../utils/geolocation";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -31,6 +32,7 @@ export default function Signup() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [requestingLocation, setRequestingLocation] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(null);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
@@ -69,7 +71,16 @@ export default function Signup() {
     setSuccess(false);
 
     try {
-      const res = await API.post("/auth/signup", formData);
+      setRequestingLocation(true);
+      const browserLocation = await getBrowserLocation();
+      setRequestingLocation(false);
+
+      const payload = { ...formData };
+      if (browserLocation) {
+        payload.location = browserLocation;
+      }
+
+      const res = await API.post("/auth/signup", payload);
 
       const backendMessage =
         res.data?.message ||
@@ -109,20 +120,19 @@ export default function Signup() {
       setMessage(errMsg);
       showErrorToast(errMsg);
     } finally {
+      setRequestingLocation(false);
       setLoading(false);
     }
   };
 
   return (
     <div className="relative min-h-[calc(100vh-4rem)] md:min-h-screen overflow-hidden bg-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 flex items-center justify-center px-4 py-6 sm:py-8">
-      {/* Decorative Subtle Background Glows */}
       <div className="absolute inset-0 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:18px_18px] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,#000_70%,transparent_100%)] opacity-60 pointer-events-none" />
       <div className="absolute -left-20 -top-20 h-72 w-72 rounded-full bg-blue-200/40 blur-[100px] pointer-events-none" />
       <div className="absolute -right-20 top-1/4 h-72 w-72 rounded-full bg-cyan-200/35 blur-[100px] pointer-events-none" />
       <div className="absolute bottom-0 left-1/3 h-64 w-64 rounded-full bg-indigo-200/35 blur-[90px] pointer-events-none" />
 
       <div className="relative z-10 w-full max-w-sm md:max-w-3xl lg:max-w-[840px]">
-        {/* Brand Header */}
         <div className="mb-3.5 text-center">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50/90 border border-blue-100 text-blue-600 text-[11px] font-bold mb-1.5 shadow-2xs">
             <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
@@ -145,7 +155,6 @@ export default function Signup() {
           </p>
         </div>
 
-        {/* Compact Auth Card */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -166,7 +175,9 @@ export default function Signup() {
                 <p className="mt-3 text-xs font-semibold text-slate-700 animate-pulse">
                   {oauthLoading
                     ? `Connecting to ${oauthLoading === "github" ? "GitHub" : "Google"}...`
-                    : "Creating your developer account..."}
+                    : requestingLocation
+                      ? "Requesting location permission..."
+                      : "Creating your developer account..."}
                 </p>
               </motion.div>
             )}
@@ -190,7 +201,6 @@ export default function Signup() {
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-[1.1fr_auto_1fr] md:gap-6 items-stretch">
-            {/* Left Side: Credentials Form */}
             <div className="w-full flex flex-col justify-between">
               <div>
                 <div className="mb-3">
@@ -199,7 +209,6 @@ export default function Signup() {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-2.5">
-                  {/* Row 1: First Name & Last Name */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label htmlFor="signup-firstName" className="mb-1 ml-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -242,7 +251,6 @@ export default function Signup() {
                     </div>
                   </div>
 
-                  {/* Row 2: HotDrop ID & Email Address */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label htmlFor="signup-hotdropId" className="mb-1 ml-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -286,7 +294,6 @@ export default function Signup() {
                     </div>
                   </div>
 
-                  {/* Row 3: Password */}
                   <div>
                     <label htmlFor="signup-password" className="mb-1 ml-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Password
@@ -320,7 +327,6 @@ export default function Signup() {
                     </div>
                   </div>
 
-                  {/* Submit Button */}
                   <button
                     type="submit"
                     disabled={isBusy}
@@ -342,7 +348,6 @@ export default function Signup() {
               </div>
             </div>
 
-            {/* Divider: Mobile horizontal, Desktop vertical */}
             <div className="my-4 flex items-center gap-3 md:hidden">
               <div className="h-px flex-1 bg-slate-200" />
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -358,7 +363,6 @@ export default function Signup() {
               </span>
             </div>
 
-            {/* Right Side: GitHub and Google Social Auth Card */}
             <div className="w-full flex flex-col justify-between rounded-2xl border border-slate-200/70 bg-gradient-to-b from-slate-50/90 to-white/70 p-4 sm:p-5 shadow-2xs">
               <div>
                 <div className="flex items-center gap-2.5 mb-1">
@@ -397,7 +401,6 @@ export default function Signup() {
             </div>
           </div>
 
-          {/* Compact Card Footer */}
           <div className="mt-4 border-t border-slate-100 pt-3 text-center">
             <p className="text-xs text-slate-500 font-medium">
               Already have an account?{" "}

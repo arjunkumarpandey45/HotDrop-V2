@@ -133,7 +133,6 @@ function FromShare() {
     const optimisticLiked = !prevLikedState;
     const optimisticCount = Math.max(0, prevLikeCount + (optimisticLiked ? 1 : -1));
 
-    // Instant UI update
     setPost((prev) => (prev ? {
       ...prev,
       likeCount: optimisticCount,
@@ -155,7 +154,6 @@ function FromShare() {
         
       }
     } catch (error) {
-      // Rollback on error
       setPost((prev) => (prev ? {
         ...prev,
         likeCount: prevLikeCount,

@@ -6,6 +6,18 @@ import api from "../../api/Api";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useFeedStore } from "../../store/useFeedStore";
 import { showErrorToast, showSuccessToast, showBannedToast } from "../../toast/Toast";
+import { getBrowserLocation } from "../../utils/geolocation";
+
+const syncBrowserLocation = () => {
+  getBrowserLocation()
+    .then((browserLocation) => {
+      if (browserLocation) {
+        return api.put("/users/location", { location: browserLocation });
+      }
+      return null;
+    })
+    .catch(() => {});
+};
 
 const OAuth2Redirect = () => {
   const [searchParams] = useSearchParams();
@@ -79,6 +91,7 @@ const OAuth2Redirect = () => {
               await checkAuth(true);
             }
             showSuccessToast("Welcome to HotDrop", userData.hotdropId || userData.username || "User");
+            syncBrowserLocation();
             navigate("/", { replace: true });
           } else {
             throw new Error("No user profile received");
@@ -147,6 +160,7 @@ const OAuth2Redirect = () => {
           "Account Linked Successfully",
           `Connected ${provider ? provider.toUpperCase() : "Social"} account to @${userData.hotdropId}`
         );
+        syncBrowserLocation();
         navigate("/", { replace: true });
       } else {
         throw new Error("Unable to establish session");
@@ -167,7 +181,6 @@ const OAuth2Redirect = () => {
     }
   };
 
-  // If action is link_required, show password confirmation UI
   if (action === "link_required") {
     const formattedProvider = provider
       ? provider.charAt(0).toUpperCase() + provider.slice(1).toLowerCase()
@@ -270,7 +283,6 @@ const OAuth2Redirect = () => {
     );
   }
 
-  // Loading state while code is being exchanged
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
       <div className="flex flex-col items-center gap-3">

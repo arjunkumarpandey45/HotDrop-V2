@@ -285,7 +285,6 @@ function DeveloperAnalytics() {
   }, []);
 
   useEffect(() => {
-    // Refresh stats whenever user or handle changes
     cachedAnalyticsStats = null;
     fetchStats();
   }, [fetchStats, user?.hotdropId, user?.id]);
@@ -353,7 +352,6 @@ function DeveloperAnalytics() {
     };
   }, [healthScore, stats?.totalDrops]);
 
-  // Gauge calculations
   const radius = 32;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (Math.min(100, Math.max(0, healthScore)) / 100) * circumference;
@@ -404,7 +402,6 @@ MONITORING STATUS:
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans pb-16 selection:bg-blue-600/20 selection:text-blue-700">
-      {/* Top Navigation Bar - Matches HotDrop's Navbar styling */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3 shadow-xs">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -460,9 +457,7 @@ MONITORING STATUS:
         </div>
       </header>
 
-      {/* Main Container */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6">
-        {/* DASHBOARD HEADER */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -515,7 +510,6 @@ MONITORING STATUS:
           </div>
         </motion.div>
 
-        {/* LOADING SKELETON */}
         {loading && (
           <div className="space-y-6 animate-pulse">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -531,7 +525,6 @@ MONITORING STATUS:
           </div>
         )}
 
-        {/* ERROR STATE */}
         {!loading && error && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -562,12 +555,9 @@ MONITORING STATUS:
           </motion.div>
         )}
 
-        {/* DASHBOARD BODY */}
         {!loading && !error && stats && (
           <div className="space-y-6">
-            {/* TOP METRIC CARDS GRID (5 Cards) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-              {/* CARD 1: TOTAL*/}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -596,7 +586,6 @@ MONITORING STATUS:
                 </div>
               </motion.div>
 
-              {/* CARD 2: SYSTEM HEALTH RATE */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -624,7 +613,6 @@ MONITORING STATUS:
                     </p>
                   </div>
 
-                  {/* Circular Gauge */}
                   <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
                     <svg role="img" aria-label="System health score" className="w-full h-full -rotate-90" viewBox="0 0 76 76">
                       <circle
@@ -656,7 +644,6 @@ MONITORING STATUS:
                 </div>
               </motion.div>
 
-              {/* CARD 3: ACTIVE VS DEAD PROJECTS */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -710,7 +697,6 @@ MONITORING STATUS:
                 </div>
               </motion.div>
 
-              {/* CARD 4: COMMUNITY LIKES */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -740,7 +726,6 @@ MONITORING STATUS:
                 </div>
               </motion.div>
 
-              {/* CARD 5: COMMUNITY COMMENTS */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -773,7 +758,6 @@ MONITORING STATUS:
               </motion.div>
             </div>
 
-            {/* ACTIONABLE HEALTH ALERT BANNER */}
             {stats.totalDrops === 0 ? (
               <motion.div
                 initial={{ opacity: 0 }}
@@ -873,7 +857,6 @@ MONITORING STATUS:
               </motion.div>
             )}
 
-            {/* TECH STACK FOOTPRINT (DYNAMIC INTERACTIVE SECTION) */}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -902,7 +885,6 @@ MONITORING STATUS:
 
               {technologiesList.length > 0 ? (
                 <div className="space-y-5">
-                  {/* Dynamic Horizontal Stacked Progress Bar */}
                   <div className="space-y-2">
                     <div className="flex justify-between items-center text-xs text-slate-500">
                       <span className="font-semibold text-slate-700">Stack Distribution</span>
@@ -927,7 +909,6 @@ MONITORING STATUS:
                     </div>
                   </div>
 
-                  {/* Dynamic Chips & Badges Grid */}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {technologiesList.map((tech) => (
                       <button
@@ -961,7 +942,6 @@ MONITORING STATUS:
               )}
             </motion.div>
 
-            {/* DEVELOPER PROFILE METRICS */}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1039,7 +1019,6 @@ MONITORING STATUS:
         )}
       </main>
 
-      {/* VERIFIED DEVELOPER SUMMARY MODAL */}
       <AnimatePresence>
         {isSummaryModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm animate-in fade-in duration-150">
@@ -1073,7 +1052,6 @@ MONITORING STATUS:
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 font-mono text-xs text-slate-800 space-y-2.5 leading-relaxed select-all">
                 <p className="text-blue-600 font-bold">
-                  {/* HOTDROP VERIFIED DEVELOPER SUMMARY */}
                 </p>
                 <p>
                   <strong>Developer:</strong> {[user?.firstName, user?.lastName].filter(Boolean).join(" ") || `@${user?.hotdropId || "developer"}`}

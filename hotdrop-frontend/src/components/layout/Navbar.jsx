@@ -15,12 +15,13 @@ import {
   BarChart3,
   Mail,
   Flame,
+  Users,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import API from "../../api/Api";
 import dp from "../../assets/dp.jpg";
-import { useAuthStore, useUIStore } from "../../store/useAuthStore";
+import { isAdminUser, useAuthStore, useUIStore } from "../../store/useAuthStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 
 import SearchModal from "../modals/SearchModal";
@@ -48,6 +49,7 @@ const Navbar = () => {
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
 
   const { user, isLoggedIn,  checkAuth } = useAuthStore();
+  const isAdmin = isAdminUser(user);
   const { openCreatePost } = useUIStore();
   const {
     unreadCount,
@@ -647,6 +649,26 @@ const Navbar = () => {
             >
               <Notebook className="h-5 w-5" /> Global Feed
             </Link>
+
+            {isLoggedIn && isAdmin && (
+              <Link
+                to="/admin/users"
+                onClick={() => setIsSidebarOpen(false)}
+                className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                  isActive("/admin/users")
+                    ? "bg-violet-50 text-violet-600"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Users className="h-5 w-5 text-violet-600" />
+                  <span>All Users</span>
+                </div>
+                <span className="text-[9px] font-black uppercase tracking-wider bg-violet-50 text-violet-600 border border-violet-200/80 px-1.5 py-0.5 rounded-md">
+                  Admin
+                </span>
+              </Link>
+            )}
 
             <Link
               to="/why-hotdrop"

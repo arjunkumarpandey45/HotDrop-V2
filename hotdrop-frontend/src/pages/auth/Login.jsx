@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "../../store/useAuthStore";
 import { showErrorToast, showSuccessToast, showBannedToast } from "../../toast/Toast";
 import SocialAuthButtons from "../../components/auth/SocialAuthButtons";
+import { getBrowserLocation } from "../../utils/geolocation";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -26,6 +27,7 @@ const Login = () => {
   });
 
   const [loading, setLoading] = useState(false);
+  const [requestingLocation, setRequestingLocation] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -45,10 +47,14 @@ const Login = () => {
 
     try {
       setLoading(true);
+      setRequestingLocation(true);
+      const browserLocation = await getBrowserLocation();
+      setRequestingLocation(false);
 
       const result = await login(
         formData.identifier.trim(),
-        formData.password
+        formData.password,
+        browserLocation
       );
 
       if (result.success) {
@@ -78,20 +84,19 @@ const Login = () => {
         }
       }
     } finally {
+      setRequestingLocation(false);
       setLoading(false);
     }
   };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 flex items-center justify-center px-4 py-8">
-      {/* Decorative Background Elements */}
       <div className="absolute inset-0 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,#000_70%,transparent_100%)] opacity-70 pointer-events-none" />
       <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-blue-200/50 blur-[130px] pointer-events-none" />
       <div className="absolute -right-32 top-1/4 h-96 w-96 rounded-full bg-cyan-200/40 blur-[130px] pointer-events-none" />
       <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-indigo-200/40 blur-[120px] pointer-events-none" />
 
       <div className="relative z-10 w-full max-w-sm md:max-w-3xl lg:max-w-4xl">
-        {/* Brand Header */}
         <div className="mb-6 text-center">
           <Link
             to="/"
@@ -110,7 +115,6 @@ const Login = () => {
           </p>
         </div>
 
-        {/* Auth Card */}
         <motion.div
           initial={{ opacity: 0, y: 25 }}
           animate={{ opacity: 1, y: 0 }}
@@ -131,14 +135,15 @@ const Login = () => {
                 <p className="mt-3 text-xs font-semibold text-slate-700 animate-pulse">
                   {oauthLoading
                     ? `Connecting to ${oauthLoading === "github" ? "GitHub" : "Google"}...`
-                    : "Authenticating your credentials..."}
+                    : requestingLocation
+                      ? "Requesting location permission..."
+                      : "Authenticating your credentials..."}
                 </p>
               </motion.div>
             )}
           </AnimatePresence>
 
           <div className="grid grid-cols-1 md:grid-cols-[1.1fr_auto_1fr] md:gap-7 items-stretch">
-            {/* Left Side: Normal Sign In Form */}
             <div className="w-full flex flex-col justify-between">
               <div>
                 <div className="mb-4">
@@ -249,7 +254,6 @@ const Login = () => {
               </div>
             </div>
 
-            {/* Divider: Mobile horizontal, Desktop vertical */}
             <div className="my-5 flex items-center gap-3 md:hidden">
               <div className="h-px flex-1 bg-slate-200"></div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -265,7 +269,6 @@ const Login = () => {
               </span>
             </div>
 
-            {/* Right Side: GitHub and Google Social Auth Card */}
             <div className="w-full flex flex-col justify-between rounded-2xl border border-slate-100 bg-gradient-to-b from-slate-50/80 to-white/70 p-5 sm:p-6 shadow-xs">
               <div>
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-100/80 flex items-center justify-center mb-3 shadow-2xs">
@@ -299,7 +302,6 @@ const Login = () => {
             </div>
           </div>
 
-          {/* Card Footer */}
           <div className="mt-6 border-t border-slate-200/70 pt-4 text-center">
             <p className="text-xs sm:text-sm text-slate-500 font-medium">
               New to HotDrop?{" "}

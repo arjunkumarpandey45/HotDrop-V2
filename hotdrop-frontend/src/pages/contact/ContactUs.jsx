@@ -58,7 +58,6 @@ export default function ContactUs() {
     }
   }, []);
 
-  // Pre-fill user data if logged in
   useEffect(() => {
     if (isLoggedIn && user) {
       const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "";
@@ -129,7 +128,6 @@ export default function ContactUs() {
     setIsSubmitting(true);
 
     try {
-      // Send parameters covering all standard template variable conventions
       const templateParams = {
         from_name: formData.name.trim(),
         name: formData.name.trim(),
@@ -185,7 +183,6 @@ export default function ContactUs() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-50 font-sans pb-16">
-      {/* Top Header Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
@@ -208,9 +205,7 @@ export default function ContactUs() {
         </div>
       </header>
 
-      {/* Main Content Container */}
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10">
-        {/* Hero Title Section */}
         <div className="mx-auto max-w-2xl text-center mb-8 sm:mb-12">
           
 
@@ -223,9 +218,7 @@ export default function ContactUs() {
           </p>
         </div>
 
-        {/* 2-Column Grid */}
         <div className="grid gap-8 lg:grid-cols-12 items-start">
-          {/* Left Column: Form Card (7 cols) */}
           <div className="lg:col-span-7">
             <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xl shadow-slate-200/40 backdrop-blur-md">
               <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
@@ -242,7 +235,6 @@ export default function ContactUs() {
                 </div>
               </div>
 
-              {/* Success Banner if message recently sent */}
               <AnimatePresence>
                 {isSent && (
                   <motion.div
@@ -262,9 +254,7 @@ export default function ContactUs() {
                 )}
               </AnimatePresence>
 
-              {/* Form */}
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-                {/* Your Name */}
                 <div>
                   <label htmlFor="name" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Your Name <span className="text-rose-500">*</span>
@@ -294,7 +284,6 @@ export default function ContactUs() {
                   )}
                 </div>
 
-                {/* Your Email */}
                 <div>
                   <label htmlFor="email" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Your Email <span className="text-rose-500">*</span>
@@ -324,7 +313,6 @@ export default function ContactUs() {
                   )}
                 </div>
 
-                {/* Subject */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label htmlFor="subject" className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -333,7 +321,6 @@ export default function ContactUs() {
                     <span className="text-[10px] font-semibold text-slate-400">Quick selection:</span>
                   </div>
 
-                  {/* Quick Topics Pills */}
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {QUICK_TOPICS.map((topic) => (
                       <button
@@ -376,7 +363,6 @@ export default function ContactUs() {
                   )}
                 </div>
 
-                {/* Your Message */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label htmlFor="message" className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -412,7 +398,6 @@ export default function ContactUs() {
                   )}
                 </div>
 
-                {/* Send Message Button */}
                 <div className="pt-2">
                   <button
                     type="submit"
@@ -436,9 +421,7 @@ export default function ContactUs() {
             </div>
           </div>
 
-          {/* Right Column: Support Info & FAQ (5 cols) */}
           <div className="lg:col-span-5 space-y-4 sm:space-y-5">
-            {/* Direct Support Card */}
             <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-3.5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
@@ -455,7 +438,6 @@ export default function ContactUs() {
               </p>
             </div>
 
-            {/* Developer Community Card */}
             <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-3.5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100">
@@ -483,7 +465,6 @@ export default function ContactUs() {
               </div>
             </div>
 
-            {/* Security & Suggestions Card */}
             <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-3.5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100">
@@ -500,7 +481,6 @@ export default function ContactUs() {
               </p>
             </div>
 
-            {/* Return to Feed */}
             <div className="text-center pt-2">
               <Link
                 to="/"

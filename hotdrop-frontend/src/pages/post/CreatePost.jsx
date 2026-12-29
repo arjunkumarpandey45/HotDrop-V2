@@ -299,7 +299,6 @@ const CreatePost = ({ isOpen, onClose }) => {
             return;
         }
 
-        // If 1 image selected, open cropper directly
         if (rawFiles.length === 1) {
             const reader = new FileReader();
             reader.onload = () => {
@@ -552,7 +551,6 @@ const CreatePost = ({ isOpen, onClose }) => {
                             />
                         </div>
 
-                        {/* 🌟 Auto-Detected Chips UI */}
                         {tags.length > 0 && (
                             <div className="flex flex-wrap gap-1.5 pt-0.5">
                                 {tags.map((tag, idx) => {
@@ -610,7 +608,6 @@ const CreatePost = ({ isOpen, onClose }) => {
                                         className="w-full h-full object-cover"
                                         alt="preview"
                                     />
-                                    {/* Hover overlay with Crop & Remove buttons */}
                                     <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5 z-10">
                                         <button
                                             type="button"
@@ -629,7 +626,6 @@ const CreatePost = ({ isOpen, onClose }) => {
                                             <X className="h-3.5 w-3.5" />
                                         </button>
                                     </div>
-                                    {/* Mobile remove button */}
                                     <button
                                         type="button"
                                         onClick={() => removeImage(i)}
