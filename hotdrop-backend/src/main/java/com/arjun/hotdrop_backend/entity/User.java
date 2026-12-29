@@ -61,6 +61,10 @@ private  String profileImagePublicId;
     @Column(length = 255)
     private String portfolioUrl;
 
+    @Column(length = 150)
+    @Builder.Default
+    private String location = "India";
+
     @Column(nullable = false)
     private boolean banned = false;
 

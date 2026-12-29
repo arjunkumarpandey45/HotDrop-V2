@@ -28,6 +28,7 @@ public class UserResponseDto {
     private String linkedinUrl;
     private String leetcodeUrl;
     private String portfolioUrl;
+    private String location;
     private boolean emailVerified;
     private LocalDateTime createdAt;
     private Set<String> roles;

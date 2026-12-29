@@ -29,11 +29,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Cross-site compatible CSRF protection using double-submit token + strict Origin/Referer validation.
- * Exposes the token via both the XSRF-TOKEN cookie and the X-CSRF-Token response header
- * so cross-origin SPAs (e.g., Vercel -> Render) can obtain and attach X-XSRF-TOKEN.
- */
 @Slf4j
 @Component
 public class CsrfProtectionFilter extends OncePerRequestFilter {

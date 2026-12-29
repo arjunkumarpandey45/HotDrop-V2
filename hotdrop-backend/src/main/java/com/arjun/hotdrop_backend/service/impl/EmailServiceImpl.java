@@ -140,11 +140,9 @@ public class EmailServiceImpl implements EmailService {
         String name;
         String verificationUrl;
         if (linkOrName != null && (linkOrName.startsWith("http://") || linkOrName.startsWith("https://") || linkOrName.length() > 30)) {
-            // (toEmail, name, verificationLinkOrToken)
             name = (nameOrToken != null && !nameOrToken.isBlank()) ? nameOrToken : "Developer";
             verificationUrl = buildVerificationUrl(linkOrName);
         } else if (nameOrToken != null && (nameOrToken.startsWith("http://") || nameOrToken.startsWith("https://") || nameOrToken.length() > 30)) {
-            // (toEmail, tokenOrLink, name)
             name = (linkOrName != null && !linkOrName.isBlank()) ? linkOrName : "Developer";
             verificationUrl = buildVerificationUrl(nameOrToken);
         } else {
@@ -181,11 +179,9 @@ public class EmailServiceImpl implements EmailService {
         String name;
         String otpCode;
         if (otpOrName != null && otpOrName.matches("\\d+")) {
-            // (toEmail, name, otpCode)
             name = (nameOrOtp != null && !nameOrOtp.isBlank()) ? nameOrOtp : "Developer";
             otpCode = otpOrName;
         } else if (nameOrOtp != null && nameOrOtp.matches("\\d+")) {
-            // (toEmail, otpCode, name)
             name = (otpOrName != null && !otpOrName.isBlank()) ? otpOrName : "Developer";
             otpCode = nameOrOtp;
         } else {

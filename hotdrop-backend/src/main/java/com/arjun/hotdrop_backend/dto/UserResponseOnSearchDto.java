@@ -27,7 +27,6 @@ public class UserResponseOnSearchDto {
     private String bio;
 
     private String profileImageUrl;
-    private  String profileImagePublicId;
 
     private String githubUrl;
 
@@ -36,6 +35,8 @@ public class UserResponseOnSearchDto {
     private String leetcodeUrl;
 
     private String portfolioUrl;
+
+    private String location;
 
     private int postCount;
     private int followerCount;

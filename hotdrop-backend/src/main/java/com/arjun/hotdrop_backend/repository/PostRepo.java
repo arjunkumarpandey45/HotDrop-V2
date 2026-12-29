@@ -25,16 +25,18 @@ public interface PostRepo extends JpaRepository<Post, UUID> {
 
     @Query("SELECT p FROM Post p JOIN FETCH p.user WHERE p.projectUrl IS NOT NULL AND p.projectUrl <> ''")
     List<Post> findAllWithActiveProjectLinks();
-    @Query(value = "SELECT p.* FROM posts p WHERE :keyword IS NULL OR " +
+    @Query(value = "SELECT p.* FROM posts p WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.banned = FALSE) AND (:keyword IS NULL OR " +
             "LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-            "EXISTS (SELECT 1 FROM unnest(p.tags) AS tag WHERE LOWER(tag) LIKE LOWER(CONCAT('%', :keyword, '%')))",
-            countQuery = "SELECT COUNT(*) FROM posts p WHERE :keyword IS NULL OR " +
+            "EXISTS (SELECT 1 FROM unnest(p.tags) AS tag WHERE LOWER(tag) LIKE LOWER(CONCAT('%', :keyword, '%'))))",
+            countQuery = "SELECT COUNT(*) FROM posts p WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.banned = FALSE) AND (:keyword IS NULL OR " +
                     "LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-                    "EXISTS (SELECT 1 FROM unnest(p.tags) AS tag WHERE LOWER(tag) LIKE LOWER(CONCAT('%', :keyword, '%')))",
+                    "EXISTS (SELECT 1 FROM unnest(p.tags) AS tag WHERE LOWER(tag) LIKE LOWER(CONCAT('%', :keyword, '%'))))",
             nativeQuery = true)
     Page<Post> searchFeedEngine(@Param("keyword") String keyword, Pageable pageable);
     List<Post> findByUserId(UUID userId);
     int countByUser(User user);
+    @Query("SELECT p.user.id, COUNT(p) FROM Post p WHERE p.user.id IN :userIds GROUP BY p.user.id")
+    List<Object[]> countPostsByUserIds(@Param("userIds") List<UUID> userIds);
     List<Post> findByUserIdOrderByCreatedAtDesc(UUID userId);
     Optional<Post> findByShareUrl(String shareUrl);
 

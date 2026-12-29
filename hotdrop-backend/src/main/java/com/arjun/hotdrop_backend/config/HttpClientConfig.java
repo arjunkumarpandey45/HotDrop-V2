@@ -11,14 +11,6 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
-/**
- * Configuration for outbound HTTP clients.
- * Provides a hardened HttpClient bean configured for SSRF defense:
- * - Connection-layer IP validation and IP pinning to defeat DNS rebinding.
- * - Automatic redirects are strictly disabled (NEVER) so all redirect hops are manually validated.
- * - Strict connection timeout is enforced.
- * - Standard TLS verification is maintained.
- */
 @Configuration
 public class HttpClientConfig {
 

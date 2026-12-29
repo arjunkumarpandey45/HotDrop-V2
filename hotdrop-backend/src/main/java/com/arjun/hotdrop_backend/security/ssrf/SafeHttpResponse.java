@@ -4,9 +4,6 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.Map;
 
-/**
- * Representation of an HTTP response retrieved via the hardened outbound HTTP client.
- */
 public record SafeHttpResponse(
         int statusCode,
         Map<String, String> headers,

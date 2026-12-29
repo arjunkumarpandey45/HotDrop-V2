@@ -91,15 +91,105 @@ public class PostServiceImpl implements PostService {
         return url;
     }
     private PostResponseDto mapToPostResponseDto(Post post, String viewerId) {
-        boolean isLiked = false;
+        return mapToPostResponseDto(post, viewerId, null);
+    }
+
+    private PostResponseDto mapToPostResponseDto(Post post, String viewerId, Boolean knownIsLiked) {
+        boolean isLiked;
+        if (knownIsLiked != null) {
+            isLiked = knownIsLiked;
+        } else {
+            isLiked = false;
+            if (viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
+                User currentUser = userRepo.findByHotdropId(viewerId).orElse(null);
+                if (currentUser != null) {
+                    isLiked = likeRepo.existsByUserAndPost(currentUser, post);
+                }
+            }
+        }
+        List<UUID> postIds = List.of(post.getId());
+        Map<UUID, Long> activeLikeCounts = fetchActiveLikeCounts(postIds);
+        Map<UUID, Long> activeCommentCounts = fetchActiveCommentCounts(postIds);
+
+        PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(post.getUser());
+        PostResponseDto dto = postMapper.toResponseDto(post, isLiked, creator);
+        applyActiveCounts(dto, post.getId(), activeLikeCounts, activeCommentCounts);
+        return dto;
+    }
+
+    private List<PostResponseDto> mapToPostResponseDtos(List<Post> posts, String viewerId) {
+        if (posts == null || posts.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<UUID> postIds = posts.stream().map(Post::getId).toList();
+        Map<UUID, Long> activeLikeCounts = fetchActiveLikeCounts(postIds);
+        Map<UUID, Long> activeCommentCounts = fetchActiveCommentCounts(postIds);
+
+        Set<UUID> likedPostIds = Collections.emptySet();
         if (viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
             User currentUser = userRepo.findByHotdropId(viewerId).orElse(null);
             if (currentUser != null) {
-                isLiked = likeRepo.existsByUserAndPost(currentUser, post);
+                Set<UUID> fetched = likeRepo.findLikedPostIdsByUserIdAndPostIds(currentUser.getId(), postIds);
+                if (fetched != null) {
+                    likedPostIds = fetched;
+                }
             }
         }
-        PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(post.getUser());
-        return postMapper.toResponseDto(post, isLiked, creator);
+
+        final Set<UUID> resolvedLikedPostIds = likedPostIds;
+        return posts.stream().map(post -> {
+            boolean isLiked = resolvedLikedPostIds.contains(post.getId());
+            PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(post.getUser());
+            PostResponseDto dto = postMapper.toResponseDto(post, isLiked, creator);
+            applyActiveCounts(dto, post.getId(), activeLikeCounts, activeCommentCounts);
+            return dto;
+        }).toList();
+    }
+
+    private Map<UUID, Long> fetchActiveLikeCounts(Collection<UUID> postIds) {
+        if (postIds == null || postIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return toCountMap(likeRepo.countActiveLikesByPostIds(postIds));
+    }
+
+    private Map<UUID, Long> fetchActiveCommentCounts(Collection<UUID> postIds) {
+        if (postIds == null || postIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return toCountMap(commentRepo.countActiveCommentsByPostIds(postIds));
+    }
+
+    private Map<UUID, Long> toCountMap(List<Object[]> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<UUID, Long> map = new HashMap<>(rows.size());
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] instanceof UUID id && row[1] instanceof Number count) {
+                map.put(id, count.longValue());
+            }
+        }
+        return map;
+    }
+
+    private void applyActiveCounts(
+            PostResponseDto dto,
+            UUID postId,
+            Map<UUID, Long> activeLikeCounts,
+            Map<UUID, Long> activeCommentCounts) {
+        if (dto == null || postId == null) {
+            return;
+        }
+        dto.setLikeCount(toSafeInt(activeLikeCounts.getOrDefault(postId, 0L)));
+        dto.setCommentCount(toSafeInt(activeCommentCounts.getOrDefault(postId, 0L)));
+    }
+
+    private int toSafeInt(long count) {
+        if (count <= 0L) {
+            return 0;
+        }
+        return count > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) count;
     }
 
     @Override
@@ -847,9 +937,7 @@ public class PostServiceImpl implements PostService {
         String cleanedKeyword = (search == null || search.isBlank()) ? null : search.trim();
         Page<Post> postPage = postRepo.searchFeedEngine(cleanedKeyword, pageable);
 
-        List<PostResponseDto> postResponseDto = postPage.getContent().stream()
-                .map(post -> mapToPostResponseDto(post, currentHotdropId))
-                .toList();
+        List<PostResponseDto> postResponseDto = mapToPostResponseDtos(postPage.getContent(), currentHotdropId);
 
         log.info("Found {} posts for feed", postResponseDto.size());
 
@@ -878,8 +966,8 @@ public class PostServiceImpl implements PostService {
         log.info("Finding post with id: {}", postId);
 
         Post post = postRepo.findById(postId).orElse(null);
-        if (post == null) {
-            log.warn("Post not found with id: {}", postId);
+        if (post == null || (post.getUser() != null && post.getUser().isBanned())) {
+            log.warn("Post not found or author banned for id: {}", postId);
             return null;
         }
 
@@ -908,13 +996,18 @@ public class PostServiceImpl implements PostService {
         }
 
         Optional<Like> existingLike = likeRepo.findByUserAndPost(user, post);
+        boolean likedNow;
 
         if (existingLike.isPresent()) {
             likeRepo.delete(existingLike.get());
+            likeRepo.flush();
+            likedNow = false;
             post.setLikeCount(Math.max(0, post.getLikeCount() - 1));
             log.info("User {} removed like from post {}. Total likes: {}", hotdropId, postId, post.getLikeCount());
         } else {
             likeRepo.save(Like.builder().user(user).post(post).build());
+            likeRepo.flush();
+            likedNow = true;
             post.setLikeCount(post.getLikeCount() + 1);
             notificationService.sendNotification(
                     user,
@@ -927,15 +1020,18 @@ public class PostServiceImpl implements PostService {
         }
 
         postRepo.save(post);
-        redisEvictionHelper.evictCacheEntryExact("postDetails", postId.toString());
-        redisEvictionHelper.evictCacheEntriesByPrefix("postLikedUsers", "post:" + postId.toString());
-        redisEvictionHelper.evictEntireCache("compiledFeed");
-        if (post.getShareUrl() != null) {
-            redisEvictionHelper.evictCacheEntriesByPrefix("postByShareUrl", "url:" + post.getShareUrl());
-        }
-        redisEvictionHelper.evictCacheEntriesByPrefix("userPostsPaged", "user:" + post.getUser().getId().toString());
-        redisEvictionHelper.evictEntireCache("compiledFeed");
-        return mapToPostResponseDto(post, hotdropId);
+        final String shareUrl = post.getShareUrl();
+        final UUID ownerId = post.getUser().getId();
+        runAfterCommit(() -> {
+            redisEvictionHelper.evictCacheEntryExact("postDetails", postId.toString());
+            redisEvictionHelper.evictCacheEntriesByPrefix("postLikedUsers", "post:" + postId.toString());
+            if (shareUrl != null) {
+                redisEvictionHelper.evictCacheEntriesByPrefix("postByShareUrl", "url:" + shareUrl);
+            }
+            redisEvictionHelper.evictCacheEntriesByPrefix("userPostsPaged", "user:" + ownerId.toString());
+            redisEvictionHelper.evictEntireCache("compiledFeed");
+        });
+        return mapToPostResponseDto(post, hotdropId, likedNow);
     }
 
     @Override
@@ -1048,17 +1144,15 @@ public class PostServiceImpl implements PostService {
     public PagedResponse<PostResponseDto> getPostsByUserIdPaged(UUID userId, int page, int size, String currentHotdropId) {
         log.info("Getting posts for user {} with page {} and size {}", userId, page, size);
 
-        if (!userRepo.existsById(userId)) {
-            log.warn("User not found with id: {}", userId);
+        if (!userRepo.existsByIdAndBannedFalse(userId)) {
+            log.warn("User not found or banned with id: {}", userId);
             throw new ResourceNotFoundException("Target user not found");
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<Post> postPage = postRepo.findByUserId(userId, pageable);
 
-        List<PostResponseDto> postResponseDtos = postPage.getContent().stream()
-                .map(post -> mapToPostResponseDto(post, currentHotdropId))
-                .toList();
+        List<PostResponseDto> postResponseDtos = mapToPostResponseDtos(postPage.getContent(), currentHotdropId);
 
         log.info("Found {} posts for user: {}", postResponseDtos.size(), userId);
 
@@ -1089,6 +1183,11 @@ public class PostServiceImpl implements PostService {
                     return new ResourceNotFoundException("Post not found with shareUrl / id: " + shareUrl);
                 });
 
+        if (post.getUser() != null && post.getUser().isBanned()) {
+            log.warn("Share post blocked because author is banned for link: {}", shareUrl);
+            throw new ResourceNotFoundException("Post not found with shareUrl / id: " + shareUrl);
+        }
+
         log.info("Found post {} with link: {}", post.getTitle(), shareUrl);
         return mapToPostResponseDto(post, hotdropId);
     }
@@ -1103,14 +1202,19 @@ public class PostServiceImpl implements PostService {
     public PagedResponse<CommentResponseDto> getCommentsByPostId(UUID postId, int page, int size) {
         log.info("Getting comments for post: {}, page: {}, size: {}", postId, page, size);
 
-        postRepo.findById(postId)
+        Post post = postRepo.findById(postId)
                 .orElseThrow(() -> {
                     log.warn("Post not found with id: {}", postId);
                     return new ResourceNotFoundException("Post not found with ID: " + postId);
                 });
 
+        if (post.getUser() != null && post.getUser().isBanned()) {
+            log.warn("Comments blocked because post author is banned for post id: {}", postId);
+            throw new ResourceNotFoundException("Post not found with ID: " + postId);
+        }
+
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Comment> commentPage = commentRepo.findByPostIdAndDeletedFalse(postId, pageable);
+        Page<Comment> commentPage = commentRepo.findByPostIdAndDeletedFalseAndUserBannedFalse(postId, pageable);
         log.info("Found {} comments for post: {}", commentPage.getNumberOfElements(), postId);
 
         List<CommentResponseDto> commentDtos = commentPage.getContent().stream()
@@ -1141,8 +1245,13 @@ public class PostServiceImpl implements PostService {
                     return new ResourceNotFoundException("Post not found with ID: " + postId);
                 });
 
+        if (post.getUser() != null && post.getUser().isBanned()) {
+            log.warn("Likes list blocked because post author is banned for post id: {}", postId);
+            throw new ResourceNotFoundException("Post not found with ID: " + postId);
+        }
+
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
-        Page<Like> likePage = likeRepo.findByPost(post, pageable);
+        Page<Like> likePage = likeRepo.findByPostAndUserBannedFalse(post, pageable);
         log.info("Found {} users who liked post: {}", likePage.getNumberOfElements(), postId);
 
         List<PostResponseDto.UserSummaryDto> likedUsers = likePage.getContent().stream()

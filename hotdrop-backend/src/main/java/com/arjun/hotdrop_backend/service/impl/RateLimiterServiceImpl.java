@@ -35,7 +35,6 @@ public class RateLimiterServiceImpl implements RateLimiterService {
 
     @Override
     public boolean tryConsume(String key) {
-        // Default fallback: 10 requests per 60 seconds
         return tryConsume(key, 10, 10, 60);
     }
 

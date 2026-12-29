@@ -5,9 +5,6 @@ import org.springframework.stereotype.Component;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
-/**
- * Default system DNS resolver using standard Java networking resolution.
- */
 @Component
 public class SystemDnsResolver implements DnsResolver {
 

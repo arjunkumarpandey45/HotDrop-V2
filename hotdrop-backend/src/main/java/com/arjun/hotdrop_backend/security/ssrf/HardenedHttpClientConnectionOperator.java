@@ -19,13 +19,6 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.List;
 
-/**
- * Hardened HTTP connection operator that intercepts socket connections before and after they are established.
- * Enforces strict SSRF defense at the connection layer:
- * 1. Pre-connection check on host address if provided directly in HttpHost.
- * 2. Post-connection check on the actual established socket destination IP, rejecting prohibited IPs.
- * 3. Enforces connection pinning against the validated IP addresses to prevent DNS rebinding.
- */
 @Slf4j
 public class HardenedHttpClientConnectionOperator extends DefaultHttpClientConnectionOperator {
 
@@ -49,7 +42,6 @@ public class HardenedHttpClientConnectionOperator extends DefaultHttpClientConne
             throw new IOException("SSRF connection blocked: target host cannot be null");
         }
 
-        // 1. Pre-connect check: If target host has an explicit InetAddress already attached, check it
         if (host.getAddress() != null) {
             InetAddress targetAddress = host.getAddress();
             if (IpAddressClassifier.isProhibited(targetAddress)) {
@@ -60,8 +52,6 @@ public class HardenedHttpClientConnectionOperator extends DefaultHttpClientConne
             }
         }
 
-        // 2. Delegate connection establishment to DefaultHttpClientConnectionOperator
-        // (which uses the configured DnsResolver to resolve and filter IP addresses before socket creation)
         super.connect(conn, host, endpoint, localAddress, connectTimeout, socketConfig, attachment, context);
 
         // 3. Post-connect defense-in-depth: verify actual remote address the socket connected to

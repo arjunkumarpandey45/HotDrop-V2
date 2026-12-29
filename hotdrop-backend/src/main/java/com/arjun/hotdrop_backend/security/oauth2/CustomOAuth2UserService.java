@@ -108,12 +108,10 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
             List<Map<String, Object>> emails = response.getBody();
             if (emails != null && !emails.isEmpty()) {
-                // Find verified primary email
                 verifiedEmail = emails.stream()
                         .filter(e -> Boolean.TRUE.equals(e.get("verified")) && Boolean.TRUE.equals(e.get("primary")))
                         .map(e -> (String) e.get("email"))
                         .findFirst()
-                        // Fallback to any verified email
                         .orElseGet(() -> emails.stream()
                                 .filter(e -> Boolean.TRUE.equals(e.get("verified")))
                                 .map(e -> (String) e.get("email"))

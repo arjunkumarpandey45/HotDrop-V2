@@ -10,10 +10,6 @@ import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.*;
 
-/**
- * Centralized security validator that inspects and validates URLs and destination IP addresses
- * to prevent Server-Side Request Forgery (SSRF) across the application.
- */
 @Slf4j
 @Component
 public class UrlSecurityValidator {
@@ -37,12 +33,6 @@ public class UrlSecurityValidator {
         this.dnsResolver = Objects.requireNonNull(dnsResolver, "DnsResolver must not be null");
     }
 
-    /**
-     * Validates an input URL string against SSRF rules.
-     *
-     * @param rawUrl the URL string to validate
-     * @return UrlValidationResult indicating validity, parsed URI, and resolved addresses or error
-     */
     public UrlValidationResult validate(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return UrlValidationResult.invalid("URL cannot be null or empty");
@@ -58,12 +48,6 @@ public class UrlSecurityValidator {
         return validate(uri);
     }
 
-    /**
-     * Validates a parsed URI against SSRF rules.
-     *
-     * @param uri the URI to validate
-     * @return UrlValidationResult indicating validity, safe URI, and resolved addresses or error
-     */
     public UrlValidationResult validate(URI uri) {
         if (uri == null) {
             return UrlValidationResult.invalid("URI cannot be null");
@@ -73,13 +57,11 @@ public class UrlSecurityValidator {
             return UrlValidationResult.invalid("URL must be absolute (must include scheme and host)");
         }
 
-        // 1. Validate Scheme
         String scheme = uri.getScheme();
         if (scheme == null || !ALLOWED_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT))) {
             return UrlValidationResult.invalid("Unsupported scheme: only HTTP and HTTPS are permitted");
         }
 
-        // 2. Reject Embedded Credentials (User Info)
         if (uri.getUserInfo() != null) {
             return UrlValidationResult.invalid("URLs containing embedded credentials are not allowed");
         }
@@ -88,19 +70,16 @@ public class UrlSecurityValidator {
             return UrlValidationResult.invalid("URLs containing authority credentials are not allowed");
         }
 
-        // 3. Validate Port
         int port = uri.getPort();
         if (port != -1 && (port < 1 || port > 65535)) {
             return UrlValidationResult.invalid("Invalid port number: " + port);
         }
 
-        // 4. Validate Host
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
             return UrlValidationResult.invalid("Missing host in URL");
         }
 
-        // Reject control characters or whitespace in host or authority
         if (containsWhitespaceOrControl(rawAuthority) || containsWhitespaceOrControl(host)) {
             return UrlValidationResult.invalid("Malformed host or authority contains invalid characters");
         }
@@ -112,12 +91,10 @@ public class UrlSecurityValidator {
 
         String normalizedHost = host.toLowerCase(Locale.ROOT);
 
-        // Strip trailing dot if present (FQDN)
         if (normalizedHost.endsWith(".") && normalizedHost.length() > 1) {
             normalizedHost = normalizedHost.substring(0, normalizedHost.length() - 1);
         }
 
-        // 5. Hostname Rule Enforcement
         if (FORBIDDEN_HOSTS.contains(normalizedHost)
                 || normalizedHost.equals("localhost")
                 || normalizedHost.endsWith(".localhost")) {
@@ -130,12 +107,10 @@ public class UrlSecurityValidator {
             }
         }
 
-        // Check for alternative IP representations (hex, integer, octal)
         if (normalizedHost.startsWith("0x") || normalizedHost.startsWith("0X")) {
             return UrlValidationResult.invalid("Hexadecimal IP representation is not allowed: " + normalizedHost);
         }
 
-        // 6. Handle IPv6 Literals [::1]
         if (normalizedHost.startsWith("[") && normalizedHost.endsWith("]")) {
             String innerIpv6 = normalizedHost.substring(1, normalizedHost.length() - 1);
             try {
@@ -149,7 +124,6 @@ public class UrlSecurityValidator {
             }
         }
 
-        // 7. Handle IPv4 Literals (digits and dots)
         if (isPotentialIpv4Address(normalizedHost)) {
             if (!isValidStrictIpv4(normalizedHost)) {
                 return UrlValidationResult.invalid("Malformed or alternate IPv4 representation (e.g. octal/decimal): " + normalizedHost);
@@ -165,12 +139,10 @@ public class UrlSecurityValidator {
             }
         }
 
-        // 8. Domain Names - Single-label host check
         if (!normalizedHost.contains(".")) {
             return UrlValidationResult.invalid("Single-label internal hostnames are prohibited: " + normalizedHost);
         }
 
-        // 9. Internationalized Domain Names (IDN) & DNS Resolution
         String asciiHost;
         try {
             asciiHost = IDN.toASCII(normalizedHost, IDN.ALLOW_UNASSIGNED);
@@ -192,7 +164,6 @@ public class UrlSecurityValidator {
             return UrlValidationResult.invalid("Hostname resolved to no addresses: " + asciiHost);
         }
 
-        // 10. Validate EVERY resolved IP address
         List<InetAddress> safeAddresses = new ArrayList<>(resolvedAddresses.length);
         for (InetAddress address : resolvedAddresses) {
             if (IpAddressClassifier.isProhibited(address)) {

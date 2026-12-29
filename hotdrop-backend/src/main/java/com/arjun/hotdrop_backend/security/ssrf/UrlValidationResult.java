@@ -5,9 +5,6 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Result of validating a target URL against SSRF security rules.
- */
 public record UrlValidationResult(
         boolean isValid,
         URI safeUri,

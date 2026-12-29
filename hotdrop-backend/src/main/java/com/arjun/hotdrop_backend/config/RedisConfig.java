@@ -1,6 +1,7 @@
 package com.arjun.hotdrop_backend.config;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -39,7 +40,9 @@ public class RedisConfig {
             @Value("${spring.cache.redis.time-to-live:10m}") Duration ttl
     ) {
         ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.registerModule(new JavaTimeModule()); // Support date and time types
+        objectMapper.registerModule(new JavaTimeModule());
+        // Tolerate removed DTO fields (e.g. profileImagePublicId) when reading pre-deploy cache entries
+        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         // Enable polymorphic typing for all non-final types, and crucially arrays/collections (EVERYTHING)
         objectMapper.activateDefaultTyping(
                 LaissezFaireSubTypeValidator.instance,

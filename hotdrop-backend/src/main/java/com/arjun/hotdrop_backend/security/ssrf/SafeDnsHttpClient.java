@@ -37,12 +37,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Production-grade HttpClient implementation that enforces SSRF prevention and connection-level IP pinning.
- * Extends Java's standard java.net.http.HttpClient for seamless drop-in wiring, but executes outbound requests
- * using Apache HttpComponents 5 with controlled DNS resolution, pre-socket destination checking,
- * and strict TLS SNI / certificate / hostname verification.
- */
 @Slf4j
 public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
 
@@ -60,11 +54,9 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
         this.connectTimeout = connectTimeout != null ? connectTimeout : Duration.ofSeconds(5);
         this.requirePinning = requirePinning;
 
-        // 1. Controlled DNS resolver that validates against IpAddressClassifier and respects ConnectionPinningContext
         org.apache.hc.client5.http.DnsResolver hcDnsResolver = new org.apache.hc.client5.http.DnsResolver() {
             @Override
             public InetAddress[] resolve(String host) throws UnknownHostException {
-                // Check if the current thread pinned addresses for this host
                 List<InetAddress> pinned = ConnectionPinningContext.getPinnedAddresses(host);
                 if (pinned != null && !pinned.isEmpty()) {
                     for (InetAddress addr : pinned) {
@@ -101,19 +93,16 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
             }
         };
 
-        // 2. Standard TLS Socket Strategy (preserves full certificate and hostname verification)
         Registry<TlsSocketStrategy> tlsRegistry = RegistryBuilder.<TlsSocketStrategy>create()
                 .register("https", DefaultClientTlsStrategy.createDefault())
                 .build();
 
-        // 3. Hardened connection operator checking remote IP before socket creation
         HardenedHttpClientConnectionOperator connectionOperator = new HardenedHttpClientConnectionOperator(
                 DefaultSchemePortResolver.INSTANCE,
                 hcDnsResolver,
                 tlsRegistry
         );
 
-        // 4. Bounded connection pool manager
         PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(
                 connectionOperator,
                 PoolConcurrencyPolicy.STRICT,
@@ -124,7 +113,6 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
         connectionManager.setMaxTotal(50);
         connectionManager.setDefaultMaxPerRoute(10);
 
-        // 5. Build Apache client with redirects disabled (strictly manual hop validation)
         this.closeableHttpClient = HttpClients.custom()
                 .setConnectionManager(connectionManager)
                 .disableRedirectHandling()
@@ -147,7 +135,6 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
         URI uri = request.uri();
         HttpUriRequestBase hcReq = new HttpUriRequestBase(request.method(), uri);
 
-        // Copy request headers
         request.headers().map().forEach((key, values) -> {
             if (key != null && values != null) {
                 for (String val : values) {
@@ -156,7 +143,6 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
             }
         });
 
-        // Configure per-request timeouts
         RequestConfig.Builder configBuilder = RequestConfig.custom()
                 .setConnectTimeout(Timeout.ofMilliseconds(connectTimeout.toMillis()))
                 .setRedirectsEnabled(false);
@@ -166,7 +152,6 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
         }
         hcReq.setConfig(configBuilder.build());
 
-        // Attach pinned addresses to execution context
         HttpClientContext context = HttpClientContext.create();
         List<InetAddress> pinned = ConnectionPinningContext.getPinnedAddresses(request);
         if (pinned == null && uri != null && uri.getHost() != null) {
@@ -234,7 +219,6 @@ public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
             return CompletableFuture.failedFuture(new IllegalArgumentException("HttpRequest must not be null"));
         }
 
-        // Capture validated pinned addresses on calling thread
         List<InetAddress> pinned = ConnectionPinningContext.getPinnedAddresses(request);
         if (pinned == null && request.uri() != null && request.uri().getHost() != null) {
             pinned = ConnectionPinningContext.getPinnedAddresses(request.uri().getHost());

@@ -14,5 +14,6 @@ public interface UserService {
     MeResponseDto getMe(UUID userId);
     List<PostResponseDto.UserSummaryDto> searchTop5Users(String query);
     PagedResponse<FollowerUserDto> getFollowingList(UUID userId, String currentHotdropId, int page, int size);
+    void updateLocation(String currentHotdropId, String location);
 }
 

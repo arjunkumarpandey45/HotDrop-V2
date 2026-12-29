@@ -23,4 +23,6 @@ public class RegisterRequestDto {
     @NotBlank(message = "Password cannot be blank")
     @Size(min = 6, message = "Password must be at least 6 characters long")
     private String password;
+    @Size(max = 150, message = "Location cannot exceed 150 characters")
+    private String location;
 }

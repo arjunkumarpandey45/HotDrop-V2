@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.mapper;
 
+import com.arjun.hotdrop_backend.dto.AdminUserDto;
 import com.arjun.hotdrop_backend.dto.UserResponseDto;
 import com.arjun.hotdrop_backend.dto.UserResponseOnSearchDto;
 import com.arjun.hotdrop_backend.entity.User;
@@ -21,6 +22,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserMapper {
 
+    public static final String DEFAULT_LOCATION = "India";
+
     public UserResponseDto toResponseDto(User user, int postCount, int followerCount, int followingCount) {
         if (user == null) return null;
 
@@ -31,6 +34,7 @@ public class UserMapper {
                 .linkedinUrl(user.getLinkedinUrl())
                 .leetcodeUrl(user.getLeetcodeUrl())
                 .portfolioUrl(user.getPortfolioUrl())
+                .location(resolveLocation(user))
                 .emailVerified(user.isEmailVerified())
                 .createdAt(user.getCreatedAt())
                 .postCount(postCount)
@@ -46,6 +50,10 @@ public class UserMapper {
 
 
     public UserResponseOnSearchDto toSearchResponseDto(User user, boolean isOwner, int postCount, int followerCount, int followingCount) {
+        return toSearchResponseDto(user, isOwner, postCount, followerCount, followingCount, true);
+    }
+
+    public UserResponseOnSearchDto toSearchResponseDto(User user, boolean isOwner, int postCount, int followerCount, int followingCount, boolean includeEmail) {
         if (user == null) return null;
 
         return UserResponseOnSearchDto.builder()
@@ -53,13 +61,14 @@ public class UserMapper {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .hotdropId(user.getHotdropId())
-                .email(user.getEmail())
+                .email(includeEmail ? user.getEmail() : null)
                 .bio(user.getBio())
                 .portfolioUrl(user.getPortfolioUrl())
                 .profileImageUrl(user.getProfileImageUrl())
                 .linkedinUrl(user.getLinkedinUrl())
                 .githubUrl(user.getGithubUrl())
                 .leetcodeUrl(user.getLeetcodeUrl())
+                .location(resolveLocation(user))
                 .postCount(postCount)
                 .followerCount(followerCount)
                 .followingCount(followingCount)
@@ -96,6 +105,47 @@ public class UserMapper {
                 .user(userDto)
                 .posts(postDtos == null ? Collections.emptyList() : postDtos)
                 .build();
+    }
+
+    public AdminUserDto toAdminUserDto(User user, long postCount, long followerCount, long followingCount) {
+        if (user == null) return null;
+
+        Set<String> roles = (user.getRoles() == null) ? Collections.emptySet() :
+                user.getRoles().stream()
+                        .map(role -> role.getRoleName().name())
+                        .collect(Collectors.toSet());
+
+        return AdminUserDto.builder()
+                .id(user.getId())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .hotdropId(user.getHotdropId())
+                .email(user.getEmail())
+                .bio(user.getBio())
+                .profileImageUrl(user.getProfileImageUrl())
+                .githubUrl(user.getGithubUrl())
+                .linkedinUrl(user.getLinkedinUrl())
+                .leetcodeUrl(user.getLeetcodeUrl())
+                .portfolioUrl(user.getPortfolioUrl())
+                .location(resolveLocation(user))
+                .banned(user.isBanned())
+                .emailVerified(user.isEmailVerified())
+                .authProvider(user.getAuthProvider())
+                .roles(roles)
+                .createdAt(user.getCreatedAt())
+                .updatedAt(user.getUpdatedAt())
+                .lastLoginAt(user.getLastLoginAt())
+                .postCount(postCount)
+                .followerCount(followerCount)
+                .followingCount(followingCount)
+                .build();
+    }
+
+    private String resolveLocation(User user) {
+        if (user == null || user.getLocation() == null || user.getLocation().isBlank()) {
+            return DEFAULT_LOCATION;
+        }
+        return user.getLocation().trim();
     }
 
     private UserResponseDto.UserResponseDtoBuilder baseBuilder(User user) {

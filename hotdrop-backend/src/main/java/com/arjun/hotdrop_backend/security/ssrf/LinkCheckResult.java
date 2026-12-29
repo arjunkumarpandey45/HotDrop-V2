@@ -2,9 +2,6 @@ package com.arjun.hotdrop_backend.security.ssrf;
 
 import java.net.URI;
 
-/**
- * Result of checking whether a project link is live via HEAD/GET requests.
- */
 public record LinkCheckResult(
         boolean isLive,
         boolean verifiedViaGet,

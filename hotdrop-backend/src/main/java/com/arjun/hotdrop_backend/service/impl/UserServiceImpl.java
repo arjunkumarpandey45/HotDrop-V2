@@ -59,14 +59,20 @@ public class UserServiceImpl implements UserService {
                     return new ResourceNotFoundException("User profile not found with ID: " + hotdropId);
                 });
 
-
+        if (currentUser.isBanned()) {
+            log.warn("Public profile request blocked for banned user: {}", MaskUtils.maskIdentifier(hotdropId));
+            throw new ResourceNotFoundException("User profile not found with ID: " + hotdropId);
+        }
 
         boolean isOwner = currentLoggedInHotdropId != null && currentLoggedInHotdropId.equals(hotdropId);
+        boolean includeEmail = currentLoggedInHotdropId != null
+                && !currentLoggedInHotdropId.isBlank()
+                && !currentLoggedInHotdropId.equalsIgnoreCase("guest");
         log.info("Found profile for user: {}", MaskUtils.maskIdentifier(hotdropId));
         int postCount = postRepo.countByUser(currentUser);
-        int followerCount = followRepo.countByFollowing(currentUser);
-        int followingCount = followRepo.countByFollower(currentUser);
-        return userMapper.toSearchResponseDto(currentUser, isOwner, postCount, followerCount, followingCount);
+        int followerCount = followRepo.countByFollowingAndFollowerBannedFalse(currentUser);
+        int followingCount = followRepo.countByFollowerAndFollowingBannedFalse(currentUser);
+        return userMapper.toSearchResponseDto(currentUser, isOwner, postCount, followerCount, followingCount, includeEmail);
     }
 
     @Override
@@ -90,6 +96,11 @@ public class UserServiceImpl implements UserService {
                     log.warn("Target user not found: {}", userIdToFollow);
                     return new ResourceNotFoundException("Target user not found");
                 });
+
+        if (targetUser.isBanned()) {
+            log.warn("Follow action blocked: target user {} is banned.", targetUser.getHotdropId());
+            throw new ResourceNotFoundException("Target user not found");
+        }
 
         if (currentUser.getId().equals(targetUser.getId())) {
             log.warn("User {} cannot follow themselves", MaskUtils.maskIdentifier(currentHotdropId));
@@ -122,7 +133,7 @@ public class UserServiceImpl implements UserService {
 
         followRepo.flush();
 
-        int totalFollowers = followRepo.countByFollowing(targetUser);
+        int totalFollowers = followRepo.countByFollowingAndFollowerBannedFalse(targetUser);
 
                 redisEvictionHelper.evictCacheEntriesByPrefix("publicUserProfiles", "user:" + targetUser.getHotdropId().toLowerCase().trim());
         redisEvictionHelper.evictCacheEntriesByPrefix("publicUserProfiles", "user:" + currentUser.getHotdropId().toLowerCase().trim());
@@ -150,13 +161,18 @@ public class UserServiceImpl implements UserService {
                     return new ResourceNotFoundException("Profile user not found");
                 });
 
+        if (targetProfileUser.isBanned()) {
+            log.warn("Followers list blocked for banned user: {}", profileUserId);
+            throw new ResourceNotFoundException("Profile user not found");
+        }
+
         User currentUser = null;
         if (currentHotdropId != null && !currentHotdropId.isBlank()) {
             currentUser = userRepo.findByHotdropId(currentHotdropId).orElse(null);
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Follow> followPage = followRepo.findByFollowing(targetProfileUser, pageable);
+        Page<Follow> followPage = followRepo.findByFollowingAndFollowerBannedFalse(targetProfileUser, pageable);
         final User loggedInUser = currentUser;
 
         List<FollowerUserDto> result = followPage.getContent().stream().map(follow -> {
@@ -185,13 +201,18 @@ public class UserServiceImpl implements UserService {
                     return new ResourceNotFoundException("User not found");
                 });
 
+        if (profileUser.isBanned()) {
+            log.warn("Following list blocked for banned user: {}", userId);
+            throw new ResourceNotFoundException("User not found");
+        }
+
         User loggedInUser = null;
         if (currentHotdropId != null && !currentHotdropId.equalsIgnoreCase("guest")) {
             loggedInUser = userRepo.findByHotdropId(currentHotdropId).orElse(null);
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Follow> followPage = followRepo.findByFollower(profileUser, pageable);
+        Page<Follow> followPage = followRepo.findByFollowerAndFollowingBannedFalse(profileUser, pageable);
         
         final User finalLoggedInUser = loggedInUser;
         List<FollowerUserDto> result = followPage.getContent().stream().map(follow -> {
@@ -433,6 +454,34 @@ public class UserServiceImpl implements UserService {
         return users.stream()
                 .map(user -> postMapper.toUserSummaryDto(user))
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public void updateLocation(String currentHotdropId, String location) {
+        if (location == null || location.isBlank()) {
+            throw new IllegalArgumentException("Location cannot be blank");
+        }
+        String trimmedLocation = location.trim();
+        if (trimmedLocation.length() > 150) {
+            throw new IllegalArgumentException("Location cannot exceed 150 characters");
+        }
+
+        User currentUser = userRepo.findByHotdropId(currentHotdropId)
+                .orElseThrow(() -> {
+                    log.warn("User not found while updating location: {}", MaskUtils.maskIdentifier(currentHotdropId));
+                    return new AccessDeniedException("Authenticated user not found");
+                });
+
+        if (currentUser.isBanned()) {
+            log.warn("Location update blocked: user {} is banned.", currentUser.getHotdropId());
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
+        currentUser.setLocation(trimmedLocation);
+        userRepo.save(currentUser);
+        redisEvictionHelper.evictCacheEntriesByPrefix("publicUserProfiles", "user:" + currentUser.getHotdropId().toLowerCase().trim());
+        log.info("Updated location for user: {}", MaskUtils.maskIdentifier(currentHotdropId));
     }
 }
 

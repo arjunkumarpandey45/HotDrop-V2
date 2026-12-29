@@ -96,7 +96,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new IllegalStateException("Your account has been banned.");
         }
 
-        // Scenario 4: Google email is not verified
         if (!userInfo.isEmailVerified()) {
             log.warn("Account link rejected for {}: Google email is unverified.", currentUser.getHotdropId());
             throw new OAuth2AuthenticationException(
@@ -110,7 +109,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
         String hotdropEmail = currentUser.getEmail() != null ? currentUser.getEmail().trim().toLowerCase(Locale.ROOT) : "";
         String googleEmail = userInfo.getEmail() != null ? userInfo.getEmail().trim().toLowerCase(Locale.ROOT) : "";
 
-        // Scenario 2: Emails do not match
         if (hotdropEmail.isBlank() || googleEmail.isBlank() || !hotdropEmail.equals(googleEmail)) {
             log.warn("Account link rejected for {}: email mismatch (HotDrop: {}, Google: {})",
                     currentUser.getHotdropId(),
@@ -126,7 +124,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
 
         String providerUserId = userInfo.getId();
 
-        // Scenario 3 & 5: Check whether Google provider subject ID is already linked
         Optional<UserOAuthAccount> existingAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
         if (existingAccountOpt.isPresent()) {
             User existingAccount = existingAccountOpt.get().getUser();
@@ -147,7 +144,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             }
         }
 
-        // Check if current user already has this provider linked with a different providerUserId
         Optional<UserOAuthAccount> userExistingProviderOpt = userOAuthAccountRepo.findByUserIdAndProvider(currentUser.getId(), provider);
         if (userExistingProviderOpt.isPresent()) {
             UserOAuthAccount userExistingAccount = userExistingProviderOpt.get();
@@ -165,7 +161,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             }
         }
 
-        // Scenario 1: Emails match & identity unclaimed -> Persist association
         UserOAuthAccount newAccount = UserOAuthAccount.builder()
                 .user(currentUser)
                 .provider(provider)
@@ -230,7 +225,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             );
         }
 
-        // Case A: UserOAuthAccount exists for (provider, providerUserId)
         Optional<UserOAuthAccount> oauthAccountOpt = userOAuthAccountRepo.findByProviderAndProviderUserId(provider, providerUserId);
         if (oauthAccountOpt.isPresent()) {
             User existingUser = oauthAccountOpt.get().getUser();
@@ -239,7 +233,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
                 throw new IllegalStateException("Your account has been banned.");
             }
 
-            // Sync profile picture if currently missing
             if ((existingUser.getProfileImageUrl() == null || existingUser.getProfileImageUrl().isBlank())
                     && userInfo.getImageUrl() != null && !userInfo.getImageUrl().isBlank()) {
                 existingUser.setProfileImageUrl(userInfo.getImageUrl());
@@ -250,7 +243,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             return CustomOAuth2User.authenticated(userInfo, existingUser);
         }
 
-        // Case B: Existing HotDrop account with matching email
         if (email != null) {
             Optional<User> existingUserOpt = userRepo.findByEmail(email);
             if (existingUserOpt.isPresent()) {
@@ -265,7 +257,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             }
         }
 
-        // Case C: Auto-provision new User
         log.info("No account found for {}. Creating new user.", email != null ? MaskUtils.maskEmail(email) : "unknown");
         Role userRole = roleRepo.findByRoleName(RoleType.USER)
                 .orElseThrow(() -> new ResourceNotFoundException("Default role 'USER' not found."));
@@ -472,7 +463,6 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new IllegalStateException(linkData.getProvider().name() + " email (" + providerEmail + ") does not match your HotDrop registered email (" + hotdropEmail + "). Both email addresses must match to link accounts.");
         }
 
-        // Check if current user already has this provider linked with a different providerUserId
         Optional<UserOAuthAccount> userExistingProviderOpt = userOAuthAccountRepo.findByUserIdAndProvider(user.getId(), linkData.getProvider());
         if (userExistingProviderOpt.isPresent()) {
             UserOAuthAccount userExistingAccount = userExistingProviderOpt.get();

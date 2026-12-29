@@ -103,6 +103,12 @@ private final RefreshTokenService refreshTokenService;
             existingUser.setLastName(registerRequestDto.getLastName().trim());
             existingUser.setPassword(passwordEncoder.encode(registerRequestDto.getPassword()));
             existingUser.setEmailVerified(false);
+            String normalizedLocation = normalizeLocation(registerRequestDto.getLocation());
+            if (normalizedLocation != null) {
+                existingUser.setLocation(normalizedLocation);
+            } else if (existingUser.getLocation() == null || existingUser.getLocation().isBlank()) {
+                existingUser.setLocation(UserMapper.DEFAULT_LOCATION);
+            }
 
             userToSave = userRepo.save(existingUser);
             log.info("Updated account details for user: {}", hotdropId);
@@ -124,6 +130,8 @@ private final RefreshTokenService refreshTokenService;
                     .password(passwordEncoder.encode(registerRequestDto.getPassword()))
                     .roles(Set.of(defaultRole))
                     .authProvider(AuthProvider.LOCAL)
+                    .location(Optional.ofNullable(normalizeLocation(registerRequestDto.getLocation()))
+                            .orElse(UserMapper.DEFAULT_LOCATION))
                     .emailVerified(false)
                     .build();
 
@@ -189,7 +197,6 @@ private final RefreshTokenService refreshTokenService;
     public String verifyEmail(String token) {
         log.info("Checking email token.");
 
-        // 1. Attempt to extract email from the token
         String email = null;
         try {
             email = jwtService.getEmailFromToken(token);
@@ -206,13 +213,11 @@ private final RefreshTokenService refreshTokenService;
             }
         }
 
-        // 3. If user is not yet verified, validate token validity (expiration and signature)
         if (!jwtService.validateEmailToken(token)) {
             log.warn("Email token expired or invalid.");
             throw new IllegalArgumentException("Invalid or expired verification token.");
         }
 
-        // 4. Check if token was already used/blacklisted
         if (tokenBlacklistService.isTokenBlacklisted(token)) {
             log.warn("Email token already used.");
             throw new IllegalArgumentException("This verification link has already been used.");
@@ -274,6 +279,12 @@ private final RefreshTokenService refreshTokenService;
                 new UsernamePasswordAuthenticationToken(user.getHotdropId(), loginRequestDto.getPassword()));
 
         user.setLastLoginAt(LocalDateTime.now());
+        String normalizedLocation = normalizeLocation(loginRequestDto.getLocation());
+        if (normalizedLocation != null) {
+            user.setLocation(normalizedLocation);
+        } else if (user.getLocation() == null || user.getLocation().isBlank()) {
+            user.setLocation(UserMapper.DEFAULT_LOCATION);
+        }
         userRepo.save(user);
         String accessToken = jwtService.generateToken(authentication);
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(user.getHotdropId());
@@ -460,6 +471,17 @@ private final RefreshTokenService refreshTokenService;
         userRepo.save(user);
         refreshTokenService.revokeAllForUser(user);
         log.info("Password changed successfully and existing sessions revoked for user: {}", hotdropId);
+    }
+
+    private String normalizeLocation(String location) {
+        if (location == null || location.isBlank()) {
+            return null;
+        }
+        String trimmed = location.trim();
+        if (trimmed.length() > 150) {
+            return trimmed.substring(0, 150);
+        }
+        return trimmed;
     }
 }
 

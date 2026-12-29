@@ -77,7 +77,6 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
 
         long startNanos = System.nanoTime();
 
-        // 1. Try HEAD request first
         SafeHttpResponse headResp = executeWithRedirects(
                 url,
                 "HEAD",
@@ -90,7 +89,6 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
             return LinkCheckResult.live(false, headResp.statusCode(), headResp.finalUri());
         }
 
-        // Calculate remaining deadline for GET fallback
         long elapsedNanos = System.nanoTime() - startNanos;
         long remainingNanos = totalDeadline.toNanos() - elapsedNanos;
         if (remainingNanos <= 0) {
@@ -103,7 +101,6 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
         Duration remainingDeadline = Duration.ofNanos(remainingNanos);
         Duration getHopTimeout = Duration.ofNanos(Math.min(reqTimeout.toNanos(), remainingNanos));
 
-        // 2. If HEAD fails or returns non-2xx/3xx (e.g. 405 Method Not Allowed), fall back to GET
         SafeHttpResponse getResp = executeWithRedirects(
                 url,
                 "GET",
@@ -191,7 +188,6 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
                 return null;
             }
 
-            // Validate URL at each hop before connecting
             UrlValidationResult validation = urlSecurityValidator.validate(currentUrl);
             if (!validation.isValid()) {
                 log.warn("SSRF protection: blocked request to target '{}': {}", currentUrl, validation.errorMessage());
@@ -236,7 +232,6 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
 
             int statusCode = response.statusCode();
 
-            // Handle manual redirect verification
             if (statusCode >= 300 && statusCode < 400) {
                 Optional<String> locationOpt = response.headers().firstValue("Location");
                 if (locationOpt.isEmpty() || locationOpt.get().isBlank()) {
@@ -346,21 +341,18 @@ public class SafeOutboundHttpServiceImpl implements SafeOutboundHttpService {
                 while (!deadlineExceeded.get() && System.nanoTime() < deadlineNanos && (read = is.read(buffer)) != -1) {
                     totalBytesReadFromSocket += read;
 
-                    // Enforce retention limit in memory buffer
                     if (bytesRetainedInMemory < maxBodyBytes) {
                         int toRetain = Math.min(read, maxBodyBytes - bytesRetainedInMemory);
                         baos.write(buffer, 0, toRetain);
                         bytesRetainedInMemory += toRetain;
                     }
 
-                    // Stop reading immediately once the configured socket-read limit is reached
                     if (totalBytesReadFromSocket >= maxBodyBytes) {
                         log.debug("Response body streaming terminated: socket read {} bytes reached configured limit of {} bytes for '{}'",
                                 totalBytesReadFromSocket, maxBodyBytes, currentUri);
                         break;
                     }
 
-                    // Check cumulative deadline between chunk reads
                     if (System.nanoTime() >= deadlineNanos || deadlineExceeded.get()) {
                         log.warn("SSRF protection: cumulative deadline expired during response body streaming for '{}'", currentUri);
                         break;

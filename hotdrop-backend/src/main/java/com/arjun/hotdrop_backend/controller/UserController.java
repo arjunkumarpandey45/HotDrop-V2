@@ -277,4 +277,24 @@ public class UserController {
               suggestions
       );
    }
+
+   @PutMapping("/location")
+   @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
+   @Operation(summary = "Update current authenticated user's browser location")
+   public ResponseEntity<ApiResponse<Void>> updateLocation(
+           @Valid @RequestBody LocationUpdateRequestDto requestDto,
+           @AuthenticationPrincipal UserDetails userDetails) {
+      if (userDetails == null) {
+         return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "User session not found or token missing", null);
+      }
+
+      String currentHotdropId = userDetails.getUsername();
+      userService.updateLocation(currentHotdropId, requestDto.getLocation());
+
+      return ResponseHandler.generateResponse(
+              HttpStatus.OK,
+              "Location updated successfully",
+              null
+      );
+   }
 }

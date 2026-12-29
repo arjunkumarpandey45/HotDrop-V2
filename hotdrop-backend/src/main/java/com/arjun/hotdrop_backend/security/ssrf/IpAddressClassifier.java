@@ -4,27 +4,16 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 
-/**
- * Utility for classifying IP addresses and identifying private, loopback,
- * link-local, multicast, reserved, and non-public IP ranges for both IPv4 and IPv6.
- */
 public final class IpAddressClassifier {
 
     private IpAddressClassifier() {
     }
 
-    /**
-     * Checks if the given InetAddress is in a prohibited or non-public address range.
-     *
-     * @param address the IP address to check
-     * @return true if the address is private, loopback, link-local, multicast, reserved, or otherwise prohibited
-     */
     public static boolean isProhibited(InetAddress address) {
         if (address == null) {
             return true;
         }
 
-        // Standard Java classifications
         if (address.isLoopbackAddress()
                 || address.isAnyLocalAddress()
                 || address.isLinkLocalAddress()
@@ -42,9 +31,6 @@ public final class IpAddressClassifier {
         return true;
     }
 
-    /**
-     * Checks if a 4-byte IPv4 address is in a prohibited range.
-     */
     public static boolean isProhibitedIpv4(byte[] b) {
         if (b == null || b.length != 4) {
             return true;
@@ -134,9 +120,6 @@ public final class IpAddressClassifier {
         return b0 == 255 && b1 == 255 && b2 == 255 && b3 == 255;
     }
 
-    /**
-     * Checks if a 16-byte IPv6 address is in a prohibited range.
-     */
     public static boolean isProhibitedIpv6(Inet6Address inet6) {
         byte[] b = inet6.getAddress();
         if (b == null || b.length != 16) {
