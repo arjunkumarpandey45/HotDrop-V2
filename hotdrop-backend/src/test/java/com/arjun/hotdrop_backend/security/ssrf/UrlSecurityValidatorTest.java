@@ -20,7 +20,6 @@ class UrlSecurityValidatorTest {
     @BeforeEach
     void setUp() {
         mockDnsResolver = host -> {
-            // Default mock DNS: resolve mock public domains to public IP
             if (host.contains("public") || host.contains("example.com") || host.contains("google.com")
                     || host.contains("wikipedia.org") || host.contains("xn--")) {
                 return new InetAddress[]{InetAddress.getByAddress(host, new byte[]{93, (byte) 184, (byte) 216, 34})};
@@ -88,7 +87,6 @@ class UrlSecurityValidatorTest {
         @Test
         @DisplayName("Valid public IP literal should be valid")
         void validate_PublicIpLiteral_Valid() {
-            // 93.184.216.34 is example.com public IP
             UrlValidationResult result = validator.validate("http://93.184.216.34:8080/index.html");
             assertThat(result.isValid()).isTrue();
             assertThat(result.errorMessage()).isNull();

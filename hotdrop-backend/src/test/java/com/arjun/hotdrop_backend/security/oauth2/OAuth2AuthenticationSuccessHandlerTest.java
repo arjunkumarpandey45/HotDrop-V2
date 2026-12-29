@@ -125,7 +125,6 @@ class OAuth2AuthenticationSuccessHandlerTest {
         when(oAuth2AccountService.createExchangeCode(sampleUser.getId()))
                 .thenReturn("exch-code-from-default-oidc");
 
-        // Execute without throwing ClassCastException
         successHandler.onAuthenticationSuccess(request, response, auth);
 
         assertThat(response.getRedirectedUrl())

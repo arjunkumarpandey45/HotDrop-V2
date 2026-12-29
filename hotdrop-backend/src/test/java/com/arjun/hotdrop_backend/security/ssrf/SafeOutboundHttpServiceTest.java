@@ -40,7 +40,6 @@ class SafeOutboundHttpServiceTest {
     void setUp() {
         lenient().when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0 Test");
 
-        // Use real UrlSecurityValidator with mock DNS mapping public-service.com to public IP 93.184.216.34
         DnsResolver mockDns = host -> {
             if ("public-service.com".equalsIgnoreCase(host) || "cdn.public-service.com".equalsIgnoreCase(host)) {
                 return new java.net.InetAddress[]{
@@ -81,7 +80,6 @@ class SafeOutboundHttpServiceTest {
             SafeHttpResponse response = safeHttpService.fetchHtmlResponse("https://public-service.com/redirect");
 
             assertThat(response).isNull();
-            // Verify httpClient was NEVER asked to connect to localhost
             verify(httpClient, never()).send(
                     argThat(req -> req.uri().toString().contains("localhost")),
                     any()
@@ -177,7 +175,6 @@ class SafeOutboundHttpServiceTest {
             SafeHttpResponse response = safeHttpService.fetchHtmlResponse("https://public-service.com/loop");
 
             assertThat(response).isNull();
-            // Should be called only once and detected loop
             verify(httpClient, times(1)).send(any(HttpRequest.class), any());
         }
 

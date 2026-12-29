@@ -60,13 +60,12 @@ class ActuatorCacheMetricsIntegrationTest {
     @Test
     @DisplayName("Verify /actuator/prometheus exports cache metrics in Prometheus text format")
     void testActuatorPrometheusFormat() throws Exception {
-        // Exercise cache to generate hit, miss, and put counts
         Cache cache = cacheManager.getCache("compiledFeed");
         if (cache != null) {
-            cache.get("prometheus-test-key"); // miss
-            cache.put("prometheus-test-key", "prometheus-val"); // put
-            cache.get("prometheus-test-key"); // hit
-            cache.evict("prometheus-test-key"); // removal / delete
+            cache.get("prometheus-test-key");
+            cache.put("prometheus-test-key", "prometheus-val");
+            cache.get("prometheus-test-key");
+            cache.evict("prometheus-test-key");
         }
 
         mockMvc.perform(get("/actuator/prometheus").accept(MediaType.TEXT_PLAIN))

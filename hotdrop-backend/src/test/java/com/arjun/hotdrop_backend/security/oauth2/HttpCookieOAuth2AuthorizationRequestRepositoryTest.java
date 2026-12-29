@@ -49,7 +49,6 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
         assertThat(setCookieHeader).contains("HttpOnly");
         assertThat(setCookieHeader).contains("SameSite=Lax");
 
-        // Simulate incoming request with that cookie
         String cookieValue = extractCookieValue(setCookieHeader);
         request.setCookies(new Cookie(HttpCookieOAuth2AuthorizationRequestRepository.OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, cookieValue));
 
@@ -65,7 +64,6 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
     void shouldRejectDeserializationOfUnauthorizedClasses() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
 
-        // Serialize an unauthorized class (e.g. java.lang.ProcessBuilder or custom non-whitelisted object)
         java.awt.Point point = new java.awt.Point(10, 20);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ObjectOutputStream oos = new ObjectOutputStream(baos)) {

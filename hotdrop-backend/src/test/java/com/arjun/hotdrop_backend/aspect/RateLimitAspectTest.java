@@ -104,7 +104,7 @@ class RateLimitAspectTest {
     @Test
     @DisplayName("Missing request attributes must NOT silently bypass rate limiting (uses non-web fallback)")
     void enforceRateLimit_MissingRequestAttributes_StillEnforcesRateLimit() throws Throwable {
-        RequestContextHolder.resetRequestAttributes(); // Remove HTTP request attributes
+        RequestContextHolder.resetRequestAttributes();
 
         when(rateLimiterService.tryConsume(eq("testEndpointAction:NON_WEB"), eq(10), eq(10), eq(60)))
                 .thenReturn(false);

@@ -31,13 +31,10 @@ class OpenApiDocumentationTest {
     void testProfileUpdateOpenApiDocs() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                // Verify /users/update-profile PUT exists and has NO path parameter for userIdFromParams
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.paths['/users/update-profile'].put").exists())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.paths['/users/update-profile'].put.parameters[?(@.name == 'userIdFromParams')]").doesNotExist())
-                // Verify /users/update-profile/{userIdFromParams} PUT exists and has required path parameter
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.paths['/users/update-profile/{userIdFromParams}'].put").exists())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.paths['/users/update-profile/{userIdFromParams}'].put.parameters[?(@.name == 'userIdFromParams')].required").value(org.hamcrest.Matchers.hasItem(true)))
-                // Verify ProfileUpdateRequestDto schema has binary profilePicture
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.components.schemas.ProfileUpdateRequestDto.properties.profilePicture.type").value("string"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.components.schemas.ProfileUpdateRequestDto.properties.profilePicture.format").value("binary"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.components.schemas.ProfileUpdateRequestDto.properties.bio.maxLength").value(250));

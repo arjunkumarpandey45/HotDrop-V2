@@ -99,7 +99,6 @@ class AuthServiceImplTest {
                 .roles(Set.of(defaultRole))
                 .build();
     }
-    // 1. REGISTRATION TESTS (5 Scenarios)
     @Nested
     @DisplayName("Registration Tests")
     class RegistrationTests {
@@ -254,7 +253,6 @@ class AuthServiceImplTest {
         }
     }
 
-     // 2. RE-VERIFY EMAIL TESTS (4 Scenarios)
      @Nested
     @DisplayName("Re-Verify Email Tests")
     class ReVerifyEmailTests {
@@ -308,7 +306,6 @@ class AuthServiceImplTest {
         }
     }
 
-    // 3. EMAIL VERIFICATION TESTS (5 Scenarios)
    @Nested
     @DisplayName("Email Verification Tests")
     class EmailVerificationTests {
@@ -384,7 +381,6 @@ class AuthServiceImplTest {
         }
     }
 
-    // 4. LOGIN TESTS (5 Scenarios)
      @Nested
     @DisplayName("Login Tests")
     class LoginTests {
@@ -564,7 +560,6 @@ class AuthServiceImplTest {
             verify(authenticationManager, never()).authenticate(any());
         }
     }
-    // 5. FORGOT PASSWORD TESTS (3 Scenarios)
     @Nested
     @DisplayName("Forgot Password Tests")
     class ForgotPasswordTests {
@@ -625,7 +620,6 @@ class AuthServiceImplTest {
             verifyNoInteractions(otpVerificationRepo);
         }
     }
-    // 6. RESET PASSWORD TESTS (5 Scenarios)
      @Nested
     @DisplayName("Reset Password Tests")
     class ResetPasswordTests {
@@ -740,7 +734,6 @@ class AuthServiceImplTest {
                     .hasMessageContaining("User not found.");
         }
     }
-    // 7. LOGOUT TESTS (4 Scenarios)
      @Nested
     @DisplayName("Logout Tests")
     class LogoutTests {
@@ -1003,6 +996,130 @@ class AuthServiceImplTest {
                     .hasMessageContaining("New password and confirm password do not match.");
 
             verify(userRepo, never()).save(any(User.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Browser Location Persistence Tests")
+    class LocationTests {
+
+        @Test
+        @DisplayName("register should persist trimmed location when provided")
+        void register_WithLocation_SavesLocation() {
+            RegisterRequestDto request = new RegisterRequestDto();
+            request.setEmail("loc@hotdrop.io");
+            request.setHotdropId("loc_dev");
+            request.setFirstName("Loc");
+            request.setLastName("User");
+            request.setPassword("Password@123");
+            request.setLocation("  Jaipur, Rajasthan, India  ");
+
+            when(userRepo.findByEmail("loc@hotdrop.io")).thenReturn(Optional.empty());
+            when(userRepo.existsByHotdropId("loc_dev")).thenReturn(false);
+            when(roleRepo.findByRoleName(RoleType.USER)).thenReturn(Optional.of(defaultRole));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded_password");
+            when(userRepo.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(jwtService.generateEmailVerificationToken("loc@hotdrop.io")).thenReturn("verify-token");
+            when(userMapper.toResponseDto(any(User.class), eq(0), eq(0), eq(0))).thenReturn(new UserResponseDto());
+
+            authService.register(request);
+
+            ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+            verify(userRepo).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getLocation()).isEqualTo("Jaipur, Rajasthan, India");
+        }
+
+        @Test
+        @DisplayName("login should update user location when provided")
+        void login_WithLocation_UpdatesLocation() {
+            sampleUser.setLocation("Old City, India");
+            LoginRequestDto request = new LoginRequestDto();
+            request.setHotdropIdOrEmail("test_dev");
+            request.setPassword("Password@123");
+            request.setLocation("  Bengaluru, Karnataka, India ");
+
+            Authentication auth = new UsernamePasswordAuthenticationToken("test_dev", "encoded_password");
+            when(userRepo.findByHotdropId("test_dev")).thenReturn(Optional.of(sampleUser));
+            when(authenticationManager.authenticate(any(Authentication.class))).thenReturn(auth);
+            when(jwtService.generateToken(auth)).thenReturn("jwt-token");
+            when(refreshTokenService.createRefreshToken("test_dev")).thenReturn(RefreshToken.builder().token("ref-1").build());
+            when(authMapper.toLoginResponseDto(anyString(), anyString(), any())).thenReturn(new LoginResponseDto());
+            when(authMapper.toAuthResultDto(anyString(), anyString(), any())).thenReturn(new AuthResultDto());
+
+            authService.login(request);
+
+            assertThat(sampleUser.getLocation()).isEqualTo("Bengaluru, Karnataka, India");
+            verify(userRepo).save(sampleUser);
+        }
+
+        @Test
+        @DisplayName("login with blank location should preserve previously saved location")
+        void login_WithBlankLocation_PreservesExistingLocation() {
+            sampleUser.setLocation("Pune, Maharashtra, India");
+            LoginRequestDto request = new LoginRequestDto();
+            request.setHotdropIdOrEmail("test_dev");
+            request.setPassword("Password@123");
+            request.setLocation("   ");
+
+            Authentication auth = new UsernamePasswordAuthenticationToken("test_dev", "encoded_password");
+            when(userRepo.findByHotdropId("test_dev")).thenReturn(Optional.of(sampleUser));
+            when(authenticationManager.authenticate(any(Authentication.class))).thenReturn(auth);
+            when(jwtService.generateToken(auth)).thenReturn("jwt-token");
+            when(refreshTokenService.createRefreshToken("test_dev")).thenReturn(RefreshToken.builder().token("ref-1").build());
+            when(authMapper.toLoginResponseDto(anyString(), anyString(), any())).thenReturn(new LoginResponseDto());
+            when(authMapper.toAuthResultDto(anyString(), anyString(), any())).thenReturn(new AuthResultDto());
+
+            authService.login(request);
+
+            assertThat(sampleUser.getLocation()).isEqualTo("Pune, Maharashtra, India");
+            verify(userRepo).save(sampleUser);
+        }
+
+        @Test
+        @DisplayName("register without location should default location to India")
+        void register_WithoutLocation_DefaultsToIndia() {
+            RegisterRequestDto request = new RegisterRequestDto();
+            request.setEmail("defaultloc@hotdrop.io");
+            request.setHotdropId("default_loc_dev");
+            request.setFirstName("Default");
+            request.setLastName("User");
+            request.setPassword("Password@123");
+
+            when(userRepo.findByEmail("defaultloc@hotdrop.io")).thenReturn(Optional.empty());
+            when(userRepo.existsByHotdropId("default_loc_dev")).thenReturn(false);
+            when(roleRepo.findByRoleName(RoleType.USER)).thenReturn(Optional.of(defaultRole));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded_password");
+            when(userRepo.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(jwtService.generateEmailVerificationToken("defaultloc@hotdrop.io")).thenReturn("verify-token");
+            when(userMapper.toResponseDto(any(User.class), eq(0), eq(0), eq(0))).thenReturn(new UserResponseDto());
+
+            authService.register(request);
+
+            ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+            verify(userRepo).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getLocation()).isEqualTo("India");
+        }
+
+        @Test
+        @DisplayName("login without location should default empty existing location to India")
+        void login_WithoutLocationAndEmptyExisting_DefaultsToIndia() {
+            sampleUser.setLocation(null);
+            LoginRequestDto request = new LoginRequestDto();
+            request.setHotdropIdOrEmail("test_dev");
+            request.setPassword("Password@123");
+
+            Authentication auth = new UsernamePasswordAuthenticationToken("test_dev", "encoded_password");
+            when(userRepo.findByHotdropId("test_dev")).thenReturn(Optional.of(sampleUser));
+            when(authenticationManager.authenticate(any(Authentication.class))).thenReturn(auth);
+            when(jwtService.generateToken(auth)).thenReturn("jwt-token");
+            when(refreshTokenService.createRefreshToken("test_dev")).thenReturn(RefreshToken.builder().token("ref-1").build());
+            when(authMapper.toLoginResponseDto(anyString(), anyString(), any())).thenReturn(new LoginResponseDto());
+            when(authMapper.toAuthResultDto(anyString(), anyString(), any())).thenReturn(new AuthResultDto());
+
+            authService.login(request);
+
+            assertThat(sampleUser.getLocation()).isEqualTo("India");
+            verify(userRepo).save(sampleUser);
         }
     }
 }

@@ -43,7 +43,7 @@ class RefreshTokenServiceImplTest {
     private RefreshTokenServiceImpl refreshTokenService;
 
     private User sampleUser;
-    private static final long REFRESH_EXPIRATION_MS = 604800000L; // 7 days
+    private static final long REFRESH_EXPIRATION_MS = 604800000L;
 
     @BeforeEach
     void setUp() {

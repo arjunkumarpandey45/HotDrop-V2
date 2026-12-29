@@ -50,7 +50,6 @@ class CookiePropertiesTest {
                     assertThat(context).hasSingleBean(CookieProperties.class);
                     CookieProperties properties = context.getBean(CookieProperties.class);
                     assertThat(properties.getSameSite()).isEqualTo("None");
-                    // Enforces secure=true because browsers reject SameSite=None without Secure
                     assertThat(properties.isSecure()).isTrue();
                 });
     }
@@ -75,36 +74,30 @@ class CookiePropertiesTest {
         assertThat(properties.isSecure()).isFalse();
         assertThat(properties.getSameSite()).isEqualTo("Lax");
 
-        // Set secure without sameSite
         properties.setSecure(true);
         assertThat(properties.isSecure()).isTrue();
 
         properties.setSecure(false);
         assertThat(properties.isSecure()).isFalse();
 
-        // SameSite=None forces isSecure() to true
         properties.setSameSite("None");
         assertThat(properties.getSameSite()).isEqualTo("None");
         assertThat(properties.isSecure()).isTrue();
 
-        // Case-insensitive normalization
         properties.setSameSite("none");
         assertThat(properties.getSameSite()).isEqualTo("None");
         assertThat(properties.isSecure()).isTrue();
 
-        // Reset to Lax allows secure=false
         properties.setSameSite("Lax");
         assertThat(properties.getSameSite()).isEqualTo("Lax");
         assertThat(properties.isSecure()).isFalse();
 
-        // Null / blank defaults to Lax
         properties.setSameSite(null);
         assertThat(properties.getSameSite()).isEqualTo("Lax");
 
         properties.setSameSite("");
         assertThat(properties.getSameSite()).isEqualTo("Lax");
 
-        // Constructors
         CookieProperties oneArg = new CookieProperties(true);
         assertThat(oneArg.isSecure()).isTrue();
         assertThat(oneArg.getSameSite()).isEqualTo("Lax");

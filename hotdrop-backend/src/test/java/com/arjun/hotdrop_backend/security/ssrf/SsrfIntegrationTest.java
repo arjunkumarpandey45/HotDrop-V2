@@ -104,7 +104,6 @@ class SsrfIntegrationTest {
     void setUp() {
         lenient().when(userAgentProvider.getRandomUserAgent()).thenReturn("Mozilla/5.0 HotDropTest");
 
-        // Mock DNS resolver allowing only example.com to resolve to public IP 93.184.216.34
         DnsResolver mockDns = host -> {
             if ("example.com".equalsIgnoreCase(host) || "www.example.com".equalsIgnoreCase(host)) {
                 return new InetAddress[]{InetAddress.getByAddress(host, new byte[]{93, (byte) 184, (byte) 216, 34})};

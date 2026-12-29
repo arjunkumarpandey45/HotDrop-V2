@@ -225,7 +225,6 @@ class OAuth2AccountServiceImplTest {
         when(roleRepo.findByRoleName(RoleType.USER))
                 .thenReturn(Optional.of(userRole));
 
-        // First candidate exists, second doesn't
         when(userRepo.existsByHotdropId("collide")).thenReturn(true);
         when(userRepo.existsByHotdropId("collide1")).thenReturn(false);
 
@@ -617,11 +616,9 @@ class OAuth2AccountServiceImplTest {
         when(authMapper.toLoginResponseDto(any(), any(), any())).thenReturn(loginDto);
         when(authMapper.toAuthResultDto(any(), any(), any())).thenReturn(new AuthResultDto("access-jwt", "refresh-jwt", loginDto));
 
-        // First attempt succeeds
         AuthResultDto firstResult = oAuth2AccountService.exchangeCode(code);
         assertThat(firstResult).isNotNull();
 
-        // Second attempt fails atomically
         assertThatThrownBy(() -> oAuth2AccountService.exchangeCode(code))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid or expired authorization code");

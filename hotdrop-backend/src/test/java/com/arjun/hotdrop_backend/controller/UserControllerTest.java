@@ -425,4 +425,115 @@ class UserControllerTest {
         verify(blacklistService).blacklistToken("old-access-jwt", 120000L);
         verify(refreshTokenService).revokeByRawToken("old-refresh-token");
     }
+
+    @Test
+    @DisplayName("PUT /users/location should update location for authenticated user")
+    void updateLocation_Authenticated_Success() throws Exception {
+        authenticateAs("current_dev");
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/users/location")
+                        .principal(currentAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"location\":\"Chennai, Tamil Nadu, India\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.message").value("Location updated successfully"));
+
+        verify(userService).updateLocation("current_dev", "Chennai, Tamil Nadu, India");
+    }
+
+    @Test
+    @DisplayName("PUT /users/location should return 400 when location is blank")
+    void updateLocation_Blank_Returns400() throws Exception {
+        authenticateAs("current_dev");
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/users/location")
+                        .principal(currentAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"location\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.location").value("Location cannot be blank"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("PUT /users/location should return 401 when unauthenticated")
+    void updateLocation_Unauthenticated_Returns401() throws Exception {
+        SecurityContextHolder.clearContext();
+        currentAuth = null;
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/users/location")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"location\":\"Delhi, India\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.statusCode").value(401));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("GET /users/search/{hotdropId} should pass null viewer when unauthenticated and hide email")
+    void searchUserProfile_Unauthenticated_HidesEmail() throws Exception {
+        SecurityContextHolder.clearContext();
+        currentAuth = null;
+
+        com.arjun.hotdrop_backend.dto.UserResponseOnSearchDto dto =
+                com.arjun.hotdrop_backend.dto.UserResponseOnSearchDto.builder()
+                        .id(sampleUserId)
+                        .hotdropId("target_dev")
+                        .firstName("Target")
+                        .lastName("Dev")
+                        .email(null)
+                        .location("India")
+                        .build();
+
+        when(userService.getUserByHotDropId("target_dev", null)).thenReturn(dto);
+
+        mockMvc.perform(get("/users/search/target_dev"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hotdropId").value("target_dev"))
+                .andExpect(jsonPath("$.data.email").doesNotExist());
+
+        verify(userService).getUserByHotDropId("target_dev", null);
+    }
+
+    @Test
+    @DisplayName("GET /users/search/{hotdropId} should pass authenticated viewer and return email")
+    void searchUserProfile_Authenticated_ReturnsEmail() throws Exception {
+        authenticateAs("viewer_dev");
+
+        com.arjun.hotdrop_backend.dto.UserResponseOnSearchDto dto =
+                com.arjun.hotdrop_backend.dto.UserResponseOnSearchDto.builder()
+                        .id(sampleUserId)
+                        .hotdropId("target_dev")
+                        .firstName("Target")
+                        .lastName("Dev")
+                        .email("target@hotdrop.io")
+                        .location("India")
+                        .build();
+
+        when(userService.getUserByHotDropId("target_dev", "viewer_dev")).thenReturn(dto);
+
+        mockMvc.perform(get("/users/search/target_dev").principal(currentAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hotdropId").value("target_dev"))
+                .andExpect(jsonPath("$.data.email").value("target@hotdrop.io"));
+
+        verify(userService).getUserByHotDropId("target_dev", "viewer_dev");
+    }
+
+    @Test
+    @DisplayName("GET /users/search/{hotdropId} should return 404 when user is banned")
+    void searchUserProfile_BannedUser_Returns404() throws Exception {
+        SecurityContextHolder.clearContext();
+        currentAuth = null;
+
+        when(userService.getUserByHotDropId("banned_dev", null))
+                .thenThrow(new com.arjun.hotdrop_backend.error.ResourceNotFoundException("User profile not found with ID: banned_dev"));
+
+        mockMvc.perform(get("/users/search/banned_dev"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
 }

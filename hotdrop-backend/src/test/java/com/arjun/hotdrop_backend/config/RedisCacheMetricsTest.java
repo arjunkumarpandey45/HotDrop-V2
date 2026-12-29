@@ -55,16 +55,12 @@ class RedisCacheMetricsTest {
                 "cache.removals"
         );
 
-        // Record a miss
         cache.get("metrics-test-key-1");
 
-        // Record a put
         cache.put("metrics-test-key-1", "metrics-test-val");
 
-        // Record a hit
         cache.get("metrics-test-key-1");
 
-        // Record an eviction / removal
         cache.evict("metrics-test-key-1");
 
         RedisCache redisCache = (RedisCache) cache;

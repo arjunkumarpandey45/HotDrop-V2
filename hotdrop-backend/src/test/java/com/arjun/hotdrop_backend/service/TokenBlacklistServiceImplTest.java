@@ -92,7 +92,6 @@ class TokenBlacklistServiceImplTest {
             doThrow(new RuntimeException("Redis connection error"))
                     .when(valueOperations).set(anyString(), anyString(), any(Duration.class));
 
-            // Should not throw exception
             tokenBlacklistService.blacklistToken(sampleToken, 300000L);
 
             verify(valueOperations).set(eq(expectedKey), eq("1"), eq(Duration.ofMillis(300000L)));

@@ -692,6 +692,27 @@ class PostServiceImplTest {
         }
 
         @Test
+        @DisplayName("getPostByPostId should return null when post author is banned")
+        void getPostByPostId_BannedAuthor_ReturnsNull() {
+            postOwner.setBanned(true);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+
+            PostResponseDto result = postService.getPostByPostId(samplePostId);
+            assertThat(result).isNull();
+        }
+
+        @Test
+        @DisplayName("getPostByShareUrl should throw ResourceNotFoundException when post author is banned")
+        void getPostByShareUrl_BannedAuthor_ThrowsNotFound() {
+            postOwner.setBanned(true);
+            when(postRepo.findByShareUrl("banned-project")).thenReturn(Optional.of(samplePost));
+
+            assertThatThrownBy(() -> postService.getPostByShareUrl("banned-project", "guest"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Post not found with shareUrl / id: banned-project");
+        }
+
+        @Test
         @DisplayName("getPostByShareUrl should find post by slug or fallback to UUID")
         void getPostByShareUrl_Success() {
             when(postRepo.findByShareUrl("awesome-project-12345")).thenReturn(Optional.of(samplePost));
@@ -714,20 +735,124 @@ class PostServiceImplTest {
         }
 
         @Test
-        @DisplayName("getPostsByUserIdPaged should return paged posts or throw if target user missing")
+        @DisplayName("getPostsByUserIdPaged should return paged posts or throw if target user missing or banned")
         void getPostsByUserIdPaged_Tests() {
-            when(userRepo.existsById(postOwner.getId())).thenReturn(true);
+            when(userRepo.existsByIdAndBannedFalse(postOwner.getId())).thenReturn(true);
             Page<Post> page = new PageImpl<>(List.of(samplePost));
             when(postRepo.findByUserId(eq(postOwner.getId()), any(Pageable.class))).thenReturn(page);
 
             PagedResponse<PostResponseDto> result = postService.getPostsByUserIdPaged(postOwner.getId(), 0, 10, "guest");
             assertThat(result).isNotNull();
 
-            UUID missingUserId = UUID.randomUUID();
-            when(userRepo.existsById(missingUserId)).thenReturn(false);
-            assertThatThrownBy(() -> postService.getPostsByUserIdPaged(missingUserId, 0, 10, "guest"))
+            UUID missingOrBannedUserId = UUID.randomUUID();
+            when(userRepo.existsByIdAndBannedFalse(missingOrBannedUserId)).thenReturn(false);
+            assertThatThrownBy(() -> postService.getPostsByUserIdPaged(missingOrBannedUserId, 0, 10, "guest"))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("Target user not found");
+        }
+    }
+
+    @Nested
+    @DisplayName("Active-Only Count Batching Tests")
+    class ActiveCountAggregationTests {
+
+        @Test
+        @DisplayName("getAllPostsCompiledFeed should batch active counts in 2 queries total and handle zero counts without mutating stored Post counts")
+        void getAllPostsCompiledFeed_BatchesCountsNoNPlusOne() {
+            UUID post2Id = UUID.randomUUID();
+            Post post2 = Post.builder().id(post2Id).title("Second").user(postOwner).likeCount(7).commentCount(4).build();
+            samplePost.setLikeCount(5);
+            samplePost.setCommentCount(3);
+
+            Page<Post> postPage = new PageImpl<>(List.of(samplePost, post2));
+            when(postRepo.searchFeedEngine(isNull(), any(Pageable.class))).thenReturn(postPage);
+            when(likeRepo.countActiveLikesByPostIds(List.of(samplePostId, post2Id)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 2L}));
+            when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId, post2Id)))
+                    .thenReturn(Collections.singletonList(new Object[]{post2Id, 1L}));
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+                    .thenReturn(PostResponseDto.builder().id(samplePostId).likeCount(5).commentCount(3).build());
+            when(postMapper.toResponseDto(eq(post2), eq(false), any()))
+                    .thenReturn(PostResponseDto.builder().id(post2Id).likeCount(7).commentCount(4).build());
+            when(postMapper.toPostListResponseDto(anyList(), eq(0), eq(2), eq(2L), eq(1), eq(true)))
+                    .thenAnswer(inv -> PostListResponseDto.builder()
+                            .posts(inv.getArgument(0))
+                            .pageNumber(inv.getArgument(1))
+                            .pageSize(inv.getArgument(2))
+                            .totalElements(inv.getArgument(3))
+                            .totalPages(inv.getArgument(4))
+                            .isLastPage(inv.getArgument(5))
+                            .build());
+
+            PostListResponseDto feed = postService.getAllPostsCompiledFeed(0, 10, "createdAt", "DESC", null, "guest");
+
+            assertThat(feed.getPosts()).hasSize(2);
+            assertThat(feed.getPosts().get(0).getLikeCount()).isEqualTo(2);
+            assertThat(feed.getPosts().get(0).getCommentCount()).isZero();
+            assertThat(feed.getPosts().get(1).getLikeCount()).isZero();
+            assertThat(feed.getPosts().get(1).getCommentCount()).isEqualTo(1);
+            // Stored entity columns must remain untouched.
+            assertThat(samplePost.getLikeCount()).isEqualTo(5);
+            assertThat(samplePost.getCommentCount()).isEqualTo(3);
+            assertThat(post2.getLikeCount()).isEqualTo(7);
+            assertThat(post2.getCommentCount()).isEqualTo(4);
+            // Exactly 1 batch query per metric regardless of page size.
+            verify(likeRepo, times(1)).countActiveLikesByPostIds(List.of(samplePostId, post2Id));
+            verify(commentRepo, times(1)).countActiveCommentsByPostIds(List.of(samplePostId, post2Id));
+        }
+
+        @Test
+        @DisplayName("getPostsByUserIdPaged should skip batch queries on empty page and batch active counts on non-empty page")
+        void getPostsByUserIdPaged_EmptyAndNonEmpty() {
+            when(userRepo.existsByIdAndBannedFalse(postOwner.getId())).thenReturn(true);
+            when(postRepo.findByUserId(eq(postOwner.getId()), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+
+            PagedResponse<PostResponseDto> emptyRes = postService.getPostsByUserIdPaged(postOwner.getId(), 0, 10, "guest");
+            assertThat(emptyRes.getContent()).isEmpty();
+            verify(likeRepo, never()).countActiveLikesByPostIds(anyCollection());
+            verify(commentRepo, never()).countActiveCommentsByPostIds(anyCollection());
+
+            when(postRepo.findByUserId(eq(postOwner.getId()), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(samplePost)));
+            when(likeRepo.countActiveLikesByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 3L}));
+            when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+                    .thenReturn(PostResponseDto.builder().id(samplePostId).likeCount(5).commentCount(2).build());
+
+            PagedResponse<PostResponseDto> pagedRes = postService.getPostsByUserIdPaged(postOwner.getId(), 0, 10, "guest");
+            assertThat(pagedRes.getContent().get(0).getLikeCount()).isEqualTo(3);
+            assertThat(pagedRes.getContent().get(0).getCommentCount()).isEqualTo(1);
+            verify(likeRepo, times(1)).countActiveLikesByPostIds(List.of(samplePostId));
+            verify(commentRepo, times(1)).countActiveCommentsByPostIds(List.of(samplePostId));
+        }
+
+        @Test
+        @DisplayName("getPostByPostId and getPostByShareUrl should return active-only counts without mutating stored Post counts")
+        void singlePostReads_ReturnActiveCounts() {
+            samplePost.setLikeCount(10);
+            samplePost.setCommentCount(8);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(postRepo.findByShareUrl("slug-1")).thenReturn(Optional.of(samplePost));
+            when(likeRepo.countActiveLikesByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 4L}));
+            when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 2L}));
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+                    .thenAnswer(inv -> PostResponseDto.builder().id(samplePostId).likeCount(10).commentCount(8).build());
+
+            PostResponseDto detailDto = postService.getPostByPostId(samplePostId);
+            assertThat(detailDto.getLikeCount()).isEqualTo(4);
+            assertThat(detailDto.getCommentCount()).isEqualTo(2);
+
+            PostResponseDto shareDto = postService.getPostByShareUrl("slug-1", "guest");
+            assertThat(shareDto.getLikeCount()).isEqualTo(4);
+            assertThat(shareDto.getCommentCount()).isEqualTo(2);
+
+            assertThat(samplePost.getLikeCount()).isEqualTo(10);
+            assertThat(samplePost.getCommentCount()).isEqualTo(8);
         }
     }
 
@@ -741,15 +866,24 @@ class PostServiceImplTest {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
             when(likeRepo.findByUserAndPost(regularUser, samplePost)).thenReturn(Optional.empty());
+            when(likeRepo.countActiveLikesByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 4L}));
+            when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
 
-            PostResponseDto mockDto = new PostResponseDto();
-            when(postMapper.toResponseDto(eq(samplePost), anyBoolean(), any())).thenReturn(mockDto);
+            PostResponseDto mockDto = PostResponseDto.builder().likeCount(99).commentCount(99).build();
+            when(postMapper.toResponseDto(eq(samplePost), eq(true), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.toggleLike(samplePostId, "regular_dev");
 
             assertThat(result).isNotNull();
+            assertThat(result.getLikeCount()).isEqualTo(4);
+            assertThat(result.getCommentCount()).isEqualTo(1);
             assertThat(samplePost.getLikeCount()).isEqualTo(6);
-            verify(likeRepo).save(any(Like.class));
+            org.mockito.InOrder inOrder = inOrder(likeRepo);
+            inOrder.verify(likeRepo).save(any(Like.class));
+            inOrder.verify(likeRepo).flush();
+            inOrder.verify(likeRepo).countActiveLikesByPostIds(List.of(samplePostId));
             verify(notificationService).sendNotification(
                     eq(regularUser),
                     eq(postOwner),
@@ -767,15 +901,24 @@ class PostServiceImplTest {
             when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
             Like existingLike = Like.builder().user(regularUser).post(samplePost).build();
             when(likeRepo.findByUserAndPost(regularUser, samplePost)).thenReturn(Optional.of(existingLike));
+            when(likeRepo.countActiveLikesByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.emptyList());
+            when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
+                    .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
 
-            PostResponseDto mockDto = new PostResponseDto();
-            when(postMapper.toResponseDto(eq(samplePost), anyBoolean(), any())).thenReturn(mockDto);
+            PostResponseDto mockDto = PostResponseDto.builder().likeCount(99).commentCount(99).build();
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.toggleLike(samplePostId, "regular_dev");
 
             assertThat(result).isNotNull();
+            assertThat(result.getLikeCount()).isEqualTo(0);
+            assertThat(result.getCommentCount()).isEqualTo(1);
             assertThat(samplePost.getLikeCount()).isEqualTo(4);
-            verify(likeRepo).delete(existingLike);
+            org.mockito.InOrder inOrder = inOrder(likeRepo);
+            inOrder.verify(likeRepo).delete(existingLike);
+            inOrder.verify(likeRepo).flush();
+            inOrder.verify(likeRepo).countActiveLikesByPostIds(List.of(samplePostId));
             verifyNoInteractions(notificationService);
             verify(postRepo).save(samplePost);
         }
@@ -891,12 +1034,12 @@ class PostServiceImplTest {
         }
 
         @Test
-        @DisplayName("getCommentsByPostId should return paged comments")
+        @DisplayName("getCommentsByPostId should return paged comments excluding banned commenters")
         void getCommentsByPostId_Success() {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             Comment comment = Comment.builder().id(UUID.randomUUID()).user(regularUser).post(samplePost).build();
             Page<Comment> commentPage = new PageImpl<>(List.of(comment));
-            when(commentRepo.findByPostIdAndDeletedFalse(eq(samplePostId), any(Pageable.class))).thenReturn(commentPage);
+            when(commentRepo.findByPostIdAndDeletedFalseAndUserBannedFalse(eq(samplePostId), any(Pageable.class))).thenReturn(commentPage);
 
             CommentResponseDto mockDto = new CommentResponseDto();
             when(commentMapper.toResponseDto(eq(comment), any())).thenReturn(mockDto);
@@ -905,15 +1048,29 @@ class PostServiceImplTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).hasSize(1);
+            verify(commentRepo).findByPostIdAndDeletedFalseAndUserBannedFalse(eq(samplePostId), any(Pageable.class));
         }
 
         @Test
-        @DisplayName("getUsersWhoLikedPost should return paged users")
+        @DisplayName("getCommentsByPostId should throw ResourceNotFoundException when post author is banned")
+        void getCommentsByPostId_BannedAuthor_ThrowsNotFound() {
+            postOwner.setBanned(true);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+
+            assertThatThrownBy(() -> postService.getCommentsByPostId(samplePostId, 0, 10))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Post not found with ID:");
+
+            verifyNoInteractions(commentRepo);
+        }
+
+        @Test
+        @DisplayName("getUsersWhoLikedPost should return paged users excluding banned likers")
         void getUsersWhoLikedPost_Success() {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             Like like = Like.builder().user(regularUser).post(samplePost).build();
             Page<Like> likePage = new PageImpl<>(List.of(like));
-            when(likeRepo.findByPost(eq(samplePost), any(Pageable.class))).thenReturn(likePage);
+            when(likeRepo.findByPostAndUserBannedFalse(eq(samplePost), any(Pageable.class))).thenReturn(likePage);
 
             PostResponseDto.UserSummaryDto summaryDto = new PostResponseDto.UserSummaryDto();
             when(postMapper.toUserSummaryDto(regularUser)).thenReturn(summaryDto);
@@ -922,6 +1079,20 @@ class PostServiceImplTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).hasSize(1);
+            verify(likeRepo).findByPostAndUserBannedFalse(eq(samplePost), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("getUsersWhoLikedPost should throw ResourceNotFoundException when post author is banned")
+        void getUsersWhoLikedPost_BannedAuthor_ThrowsNotFound() {
+            postOwner.setBanned(true);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+
+            assertThatThrownBy(() -> postService.getUsersWhoLikedPost(samplePostId, 0, 10))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Post not found with ID:");
+
+            verifyNoInteractions(likeRepo);
         }
     }
 

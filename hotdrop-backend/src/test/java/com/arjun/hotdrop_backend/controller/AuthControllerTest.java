@@ -88,8 +88,6 @@ class AuthControllerTest {
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
 
-    // --- Cookie Security Tests: Login ---
-
     @Test
     @DisplayName("POST /auth/login with COOKIE_SECURE=false creates non-secure cookies with correct attributes")
     void testLogin_CookieSecureFalse() throws Exception {
@@ -170,8 +168,6 @@ class AuthControllerTest {
 
         verify(authService).login(any(LoginRequestDto.class));
     }
-
-    // --- Cookie Security Tests: Refresh Token ---
 
     @Test
     @DisplayName("POST /auth/refresh with COOKIE_SECURE=false creates non-secure rotated cookies")
@@ -322,8 +318,6 @@ class AuthControllerTest {
                 .andExpect(cookie().secure("refreshToken", true));
     }
 
-    // --- Cookie Security Tests: Logout & Cookie Clearing ---
-
     @Test
     @DisplayName("POST /auth/logout with COOKIE_SECURE=false clears both cookies with compatible non-secure attributes")
     void testLogout_CookieSecureFalse() throws Exception {
@@ -459,8 +453,6 @@ class AuthControllerTest {
 
         verify(authService).logout("token-to-clear", "refresh-to-clear");
     }
-
-    // --- Existing Password Tests Preserved ---
 
     @Test
     @DisplayName("POST /auth/set-password should return 200 when authenticated and input valid")
@@ -647,5 +639,42 @@ class AuthControllerTest {
         mockMvc.perform(get("/auth/csrf"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.csrfToken").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("POST /auth/signup forwards optional location field to authService")
+    void testSignup_WithLocation_ForwardsLocation() throws Exception {
+        RegisterRequestDto requestDto = new RegisterRequestDto();
+        requestDto.setFirstName("Arjun");
+        requestDto.setLastName("Pandey");
+        requestDto.setHotdropId("arjun_loc");
+        requestDto.setEmail("arjun.loc@example.com");
+        requestDto.setPassword("Password123");
+        requestDto.setLocation("Delhi, India");
+
+        when(authService.register(any(RegisterRequestDto.class)))
+                .thenReturn(UserResponseDto.builder().hotdropId("arjun_loc").build());
+
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isCreated());
+
+        verify(authService).register(argThat(req -> "Delhi, India".equals(req.getLocation())));
+    }
+
+    @Test
+    @DisplayName("POST /auth/login rejects location exceeding 150 characters")
+    void testLogin_LocationTooLong_Returns400() throws Exception {
+        LoginRequestDto requestDto = new LoginRequestDto();
+        requestDto.setHotdropIdOrEmail("johndoe");
+        requestDto.setPassword("Password123");
+        requestDto.setLocation("x".repeat(151));
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestDto)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.location").value("Location cannot exceed 150 characters"));
     }
 }

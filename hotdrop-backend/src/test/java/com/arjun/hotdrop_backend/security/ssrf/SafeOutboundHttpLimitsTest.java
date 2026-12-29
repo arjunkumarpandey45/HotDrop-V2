@@ -35,10 +35,10 @@ class SafeOutboundHttpLimitsTest {
         userAgentProvider = new UserAgentProvider();
 
         properties = new SafeOutboundHttpProperties();
-        properties.setMaxHtmlBodyBytes(10 * 1024);     // 10 KB limit for test
-        properties.setMaxDrainBytes(2048);             // 2 KB max drain
+        properties.setMaxHtmlBodyBytes(10 * 1024);
+        properties.setMaxDrainBytes(2048);
         properties.setRequestTimeout(Duration.ofSeconds(2));
-        properties.setOverallDeadline(Duration.ofMillis(800)); // 800ms total deadline
+        properties.setOverallDeadline(Duration.ofMillis(800));
     }
 
     @AfterEach
@@ -59,7 +59,7 @@ class SafeOutboundHttpLimitsTest {
     @Test
     @DisplayName("Response body streaming stops immediately when limit is reached and does not read unbounded stream")
     void responseBody_StreamingStopsAtLimit() throws Exception {
-        byte[] largePayload = new byte[100 * 1024]; // 100 KB payload
+        byte[] largePayload = new byte[100 * 1024];
         for (int i = 0; i < largePayload.length; i++) {
             largePayload[i] = (byte) ('A' + (i % 26));
         }
@@ -81,16 +81,12 @@ class SafeOutboundHttpLimitsTest {
         };
         UrlSecurityValidator validator = new UrlSecurityValidator(testResolver);
 
-        // Client that connects to mockServer directly
         SafeDnsHttpClient client = new SafeDnsHttpClient(host -> new InetAddress[]{publicLoopback}, Duration.ofSeconds(2)) {
-            // Mock connection directly to local mock port for testing streaming limits
         };
 
-        // Standard service with properties configured
         SafeOutboundHttpServiceImpl service = new SafeOutboundHttpServiceImpl(validator, userAgentProvider, client);
         service.setProperties(properties);
 
-        // When testing with direct HTTP call to mock server
         mockServer.createContext("/test-stream", exchange -> {
             exchange.getResponseHeaders().set("Content-Type", "text/html");
             exchange.sendResponseHeaders(200, largePayload.length);
@@ -99,8 +95,6 @@ class SafeOutboundHttpLimitsTest {
             }
         });
 
-        // Verify readResponseBody caps at maxHtmlBodyBytes (10 KB = 10240 bytes)
-        // We test with a mock HttpClient that returns an InputStream of 100KB
         java.net.http.HttpClient mockHttpClient = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
         java.net.http.HttpResponse<java.io.InputStream> mockResp = org.mockito.Mockito.mock(java.net.http.HttpResponse.class);
         org.mockito.Mockito.when(mockResp.statusCode()).thenReturn(200);
@@ -114,14 +108,13 @@ class SafeOutboundHttpLimitsTest {
         SafeHttpResponse response = streamTestService.fetchHtmlResponse("https://mock-domain.com/large-html");
         assertThat(response).isNotNull();
         assertThat(response.statusCode()).isEqualTo(200);
-        // Ensure body bytes are capped to maxHtmlBodyBytes (10 KB = 10240)
         assertThat(response.body().length()).isEqualTo(properties.getMaxHtmlBodyBytes());
     }
 
     @Test
     @DisplayName("Bounded draining: Large redirect response body drains at most maxDrainBytes")
     void boundedDraining_RedirectWithLargeBody_DrainedWithinBound() throws Exception {
-        byte[] hugeBody = new byte[200 * 1024]; // 200 KB in redirect body
+        byte[] hugeBody = new byte[200 * 1024];
         java.util.Arrays.fill(hugeBody, (byte) 'X');
 
         final AtomicInteger bytesReadFromStream = new AtomicInteger(0);
@@ -158,13 +151,12 @@ class SafeOutboundHttpLimitsTest {
         };
         UrlSecurityValidator validator = new UrlSecurityValidator(testResolver);
         SafeOutboundHttpServiceImpl service = new SafeOutboundHttpServiceImpl(validator, userAgentProvider, mockHttpClient);
-        service.setProperties(properties); // maxDrainBytes = 2048
+        service.setProperties(properties);
 
         SafeHttpResponse response = service.fetchHtmlResponse("https://mock-domain.com/start");
 
         assertThat(response).isNotNull();
         assertThat(response.statusCode()).isEqualTo(200);
-        // The tracking stream must have been drained at most maxDrainBytes (2048), NOT the full 200 KB!
         assertThat(bytesReadFromStream.get()).isLessThanOrEqualTo(properties.getMaxDrainBytes() + 1024);
         assertThat(bytesReadFromStream.get()).isLessThan(hugeBody.length);
     }
@@ -174,7 +166,6 @@ class SafeOutboundHttpLimitsTest {
     void overallDeadline_RedirectChainExceedingDeadline_Terminates() throws Exception {
         java.net.http.HttpClient mockHttpClient = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
 
-        // Each redirect call sleeps 300ms. With overallDeadline = 500ms, the chain must terminate
         properties.setOverallDeadline(Duration.ofMillis(500));
 
         org.mockito.Mockito.when(mockHttpClient.send(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
@@ -202,7 +193,6 @@ class SafeOutboundHttpLimitsTest {
         long duration = System.currentTimeMillis() - start;
 
         assertThat(response).isNull();
-        // Total duration should be bounded near the deadline
         assertThat(duration).isLessThan(2000);
     }
 
@@ -238,7 +228,6 @@ class SafeOutboundHttpLimitsTest {
             @Override
             public int read() throws IOException {
                 try {
-                    // Sleep longer than the overall deadline (400ms)
                     Thread.sleep(800);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -271,21 +260,17 @@ class SafeOutboundHttpLimitsTest {
         SafeHttpResponse response = service.fetchHtmlResponse("https://mock-domain.com/slow");
         long duration = System.currentTimeMillis() - start;
 
-        // Must return null because cumulative deadline expired
         assertThat(response).isNull();
-        // Duration should terminate near overall deadline (400ms), well before the 800ms sleep
         assertThat(duration).isLessThan(700);
-        // Watchdog must have invoked close() on the response body stream
         assertThat(streamClosed.get()).isTrue();
     }
 
     @Test
     @DisplayName("Oversized chunked response: socket streaming ceases immediately at maxHtmlBodyBytes limit")
     void oversizedChunkedResponse_StreamingStopsImmediatelyAtLimit() throws Exception {
-        properties.setMaxHtmlBodyBytes(8 * 1024); // 8 KB limit
+        properties.setMaxHtmlBodyBytes(8 * 1024);
         final AtomicInteger socketBytesRead = new AtomicInteger(0);
 
-        // Stream 100 chunks of 1 KB (100 KB total)
         byte[] chunk = new byte[1024];
         java.util.Arrays.fill(chunk, (byte) 'Z');
 
@@ -333,9 +318,7 @@ class SafeOutboundHttpLimitsTest {
 
         assertThat(response).isNotNull();
         assertThat(response.statusCode()).isEqualTo(200);
-        // Retained memory body is strictly bounded to maxHtmlBodyBytes (8 KB)
         assertThat(response.body().length()).isEqualTo(properties.getMaxHtmlBodyBytes());
-        // Socket reading must have stopped immediately at or near the limit, NOT read all 100 KB!
         assertThat(socketBytesRead.get()).isLessThanOrEqualTo(properties.getMaxHtmlBodyBytes() + 4096);
         assertThat(socketBytesRead.get()).isLessThan(100 * 1024);
     }
@@ -345,7 +328,6 @@ class SafeOutboundHttpLimitsTest {
     void cumulativeDeadline_CoversConnectionHopsAndSlowStreaming() throws Exception {
         properties.setOverallDeadline(Duration.ofMillis(600));
 
-        // Hop 1 (302 redirect) takes 250ms
         java.net.http.HttpResponse<java.io.InputStream> redirectResp = org.mockito.Mockito.mock(java.net.http.HttpResponse.class);
         org.mockito.Mockito.when(redirectResp.statusCode()).thenReturn(302);
         org.mockito.Mockito.when(redirectResp.headers()).thenReturn(java.net.http.HttpHeaders.of(
@@ -354,7 +336,6 @@ class SafeOutboundHttpLimitsTest {
         ));
         org.mockito.Mockito.when(redirectResp.body()).thenReturn(new java.io.ByteArrayInputStream(new byte[0]));
 
-        // Hop 2 takes 150ms and tries to stream a slow body that takes 500ms -> total would be 900ms > 600ms
         java.io.InputStream slowFinalStream = new java.io.InputStream() {
             @Override
             public int read() throws IOException {
@@ -395,7 +376,6 @@ class SafeOutboundHttpLimitsTest {
         SafeHttpResponse response = service.fetchHtmlResponse("https://mock-domain.com/start");
         long duration = System.currentTimeMillis() - start;
 
-        // Total operation must be terminated by cumulative deadline
         assertThat(response).isNull();
         assertThat(duration).isLessThan(1000);
     }

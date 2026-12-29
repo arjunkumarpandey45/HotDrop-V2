@@ -35,7 +35,6 @@ class DnsRebindingRegressionTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        // Start a mock internal server on loopback to verify that outbound connections NEVER reach it
         internalHttpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         internalPort = internalHttpServer.getAddress().getPort();
         internalHttpServer.createContext("/", exchange -> {
@@ -83,21 +82,15 @@ class DnsRebindingRegressionTest {
         SafeDnsHttpClient hardenedClient = new SafeDnsHttpClient(rebindingDnsResolver, Duration.ofSeconds(2));
         SafeOutboundHttpServiceImpl service = new SafeOutboundHttpServiceImpl(validator, userAgentProvider, hardenedClient);
 
-        // Target URL with our internal mock server port
         String targetUrl = "http://rebind-target.com:" + internalPort + "/admin";
 
-        // Step 1: Validator alone resolves Call 1 (returns public IP 93.184.216.34) -> validation passes
         UrlValidationResult validation = validator.validate(targetUrl);
         assertThat(validation.isValid()).isTrue();
         assertThat(validation.resolvedAddresses()).containsExactly(publicIp);
 
-        // Step 2: Outbound HTTP service executes request with connection-layer pinning & validation
         SafeHttpResponse response = service.fetchHtmlResponse(targetUrl);
 
-        // Step 3: Assert security outcomes
-        // - The internal server on 127.0.0.1 must NEVER have received a request
         assertThat(internalServerHits.get()).isEqualTo(0);
-        // - The response must be safely null (connection blocked)
         assertThat(response).isNull();
 
         hardenedClient.close();
@@ -228,16 +221,13 @@ class DnsRebindingRegressionTest {
                 .build();
 
         CompletableFuture<HttpResponse<java.io.InputStream>> future;
-        // Calling thread pins the validated public address
         try (var ignored = ConnectionPinningContext.pin(request, List.of(publicIp))) {
             future = hardenedClient.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
         }
 
-        // Wait for async execution: it must fail because rebinding attempted to connect to loopback
         assertThatThrownBy(future::get)
                 .isInstanceOf(ExecutionException.class);
 
-        // Internal server must NEVER receive a connection
         assertThat(internalServerHits.get()).isEqualTo(0);
 
         hardenedClient.close();

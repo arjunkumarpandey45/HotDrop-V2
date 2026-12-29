@@ -43,7 +43,7 @@ class CloudinaryServiceImplTest {
     @BeforeEach
     void setUp() {
         lenient().when(cloudinary.uploader()).thenReturn(uploader);
-        cloudinaryService.setSleeper(millis -> {}); // Immediate execution in tests
+        cloudinaryService.setSleeper(millis -> {});
     }
 
     @Nested

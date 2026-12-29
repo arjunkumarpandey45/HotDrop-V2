@@ -97,7 +97,6 @@ class CompiledFeedCacheIntegrationTest {
         when(userRepo.findByHotdropId(anyString())).thenReturn(Optional.of(sampleUser));
         when(likeRepo.existsByUserAndPost(any(User.class), any(Post.class))).thenReturn(false);
 
-        // 1. First call: Cache miss -> calls DB repository
         PostListResponseDto firstResponse = postService.getAllPostsCompiledFeed(
                 0, 10, "createdAt", "DESC", null, "viewerA"
         );
@@ -106,45 +105,37 @@ class CompiledFeedCacheIntegrationTest {
         assertThat(firstResponse.getPosts().get(0).getTitle()).isEqualTo("Cache Test Post");
         verify(postRepo, times(1)).searchFeedEngine(any(), any(Pageable.class));
 
-        // 2. Second call with IDENTICAL parameters: Cache hit -> returns cached DTO WITHOUT calling repository
         PostListResponseDto secondResponse = postService.getAllPostsCompiledFeed(
                 0, 10, "createdAt", "DESC", null, "viewerA"
         );
         assertThat(secondResponse).isNotNull();
         assertThat(secondResponse.getPosts()).hasSize(1);
         assertThat(secondResponse.getPosts().get(0).getTitle()).isEqualTo("Cache Test Post");
-        // Verify postRepo was NOT called a second time
         verify(postRepo, times(1)).searchFeedEngine(any(), any(Pageable.class));
 
-        // Verify deserialization fidelity
         assertThat(secondResponse.getPageNumber()).isEqualTo(firstResponse.getPageNumber());
         assertThat(secondResponse.getTotalElements()).isEqualTo(firstResponse.getTotalElements());
 
-        // 3. Third call with DIFFERENT viewer: Cache miss -> must call DB repository
         PostListResponseDto viewerBResponse = postService.getAllPostsCompiledFeed(
                 0, 10, "createdAt", "DESC", null, "viewerB"
         );
         assertThat(viewerBResponse).isNotNull();
         verify(postRepo, times(2)).searchFeedEngine(any(), any(Pageable.class));
 
-        // 4. Fourth call with DIFFERENT page: Cache miss -> must call DB repository
         PostListResponseDto page1Response = postService.getAllPostsCompiledFeed(
                 1, 10, "createdAt", "DESC", null, "viewerA"
         );
         assertThat(page1Response).isNotNull();
         verify(postRepo, times(3)).searchFeedEngine(any(), any(Pageable.class));
 
-        // 5. Fifth call with DIFFERENT search term: Cache miss -> must call DB repository
         PostListResponseDto searchResponse = postService.getAllPostsCompiledFeed(
                 0, 10, "createdAt", "DESC", "spring", "viewerA"
         );
         assertThat(searchResponse).isNotNull();
         verify(postRepo, times(4)).searchFeedEngine(any(), any(Pageable.class));
 
-        // 6. Eviction test: evict entire compiledFeed cache
         redisEvictionHelper.evictEntireCache("compiledFeed");
 
-        // Next call with viewerA parameters: Cache miss -> calls DB repository again
         PostListResponseDto postEvictionResponse = postService.getAllPostsCompiledFeed(
                 0, 10, "createdAt", "DESC", null, "viewerA"
         );

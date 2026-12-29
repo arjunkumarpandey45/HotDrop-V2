@@ -151,10 +151,6 @@ class GoogleAccountLinkingTest {
                 .build();
     }
 
-    // =========================================================================
-    // Rule A: Logged-in users cannot link Google
-    // =========================================================================
-
     @Test
     @DisplayName("Rule A: Authenticated user initiating OAuth2 linking is rejected with linking_prohibited")
     void shouldRejectAccountLinkingWhenInitiatedByAuthenticatedUser() {
@@ -263,10 +259,6 @@ class GoogleAccountLinkingTest {
         assertThat(oAuth2AccountService.resolveLinkingUserId("valid-clean-state")).isNull();
     }
 
-    // =========================================================================
-    // Rule C: Google login / linking initiated from logged-out login page
-    // =========================================================================
-
     @Test
     @DisplayName("Rule C: Normal authorization request succeeds for logged-out visitor")
     void shouldAllowAuthorizationRequestWhenVisitorIsLoggedOut() {
@@ -328,7 +320,6 @@ class GoogleAccountLinkingTest {
 
         assertThat(result.getFlowStatus()).isEqualTo(OAuthFlowStatus.LINK_REQUIRED);
         assertThat(result.getUser()).isEqualTo(currentUser);
-        // Does NOT silently merge or attach account
         verify(userOAuthAccountRepo, never()).save(any());
     }
 
@@ -365,10 +356,6 @@ class GoogleAccountLinkingTest {
         assertThat(result.getUser()).isEqualTo(savedUser);
         verify(userOAuthAccountRepo).save(any(UserOAuthAccount.class));
     }
-
-    // =========================================================================
-    // Rule D: Strict email matching and Google verified email requirement
-    // =========================================================================
 
     @Test
     @DisplayName("Rule D: Reject Google OAuth when Google email is unverified")
@@ -507,10 +494,6 @@ class GoogleAccountLinkingTest {
         verify(userOAuthAccountRepo, never()).save(any());
     }
 
-    // =========================================================================
-    // Rule E: Ownership protection - Never transfer or overwrite provider identity
-    // =========================================================================
-
     @Test
     @DisplayName("Rule E: Reject linkAccountWithPassword when Google identity is already linked to another HotDrop user")
     void shouldRejectLinkAccountWithPasswordWhenGoogleIdentityBelongsToAnotherUser() throws Exception {
@@ -545,7 +528,6 @@ class GoogleAccountLinkingTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already linked to another HotDrop user");
 
-        // Identity not transferred or modified
         assertThat(otherUserAccount.getUser()).isEqualTo(otherUser);
         verify(userOAuthAccountRepo, never()).save(any());
         verify(userOAuthAccountRepo, never()).delete(any());
@@ -590,7 +572,6 @@ class GoogleAccountLinkingTest {
         AuthResultDto result = oAuth2AccountService.linkAccountWithPassword(token, "password123");
 
         assertThat(result).isNotNull();
-        // Idempotent: does NOT insert duplicate record
         verify(userOAuthAccountRepo, never()).save(any());
     }
 
@@ -654,10 +635,6 @@ class GoogleAccountLinkingTest {
         verify(userOAuthAccountRepo, never()).save(any());
     }
 
-    // =========================================================================
-    // Rule B: Logged-in users may unlink Google
-    // =========================================================================
-
     @Test
     @DisplayName("Rule B: Logged-in user with valid password unlinks Google successfully")
     void shouldSuccessfullyUnlinkGoogleAccountWhenPasswordExists() {
@@ -713,7 +690,7 @@ class GoogleAccountLinkingTest {
     @Test
     @DisplayName("Rule B: Reject unlinking Google when it is the user's only login method (lockout guard)")
     void shouldRejectUnlinkingGoogleWhenItIsSoleAuthMethod() {
-        currentUser.setPassword(null); // No password set
+        currentUser.setPassword(null);
 
         when(userRepo.findByHotdropId(currentUser.getHotdropId())).thenReturn(Optional.of(currentUser));
         when(userOAuthAccountRepo.countByUserId(currentUser.getId())).thenReturn(1L);
@@ -725,10 +702,6 @@ class GoogleAccountLinkingTest {
         verify(userOAuthAccountRepo, never()).delete(any());
         verify(userOAuthAccountRepo, never()).flush();
     }
-
-    // =========================================================================
-    // Handlers & Failure UX
-    // =========================================================================
 
     @Test
     @DisplayName("UX: OAuth2AuthenticationFailureHandler extracts clean error description")

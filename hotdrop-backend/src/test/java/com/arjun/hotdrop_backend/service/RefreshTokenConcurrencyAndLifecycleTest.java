@@ -161,7 +161,6 @@ class RefreshTokenConcurrencyAndLifecycleTest {
         verify(txManager).commit(txStatus);
         verify(txManager, never()).rollback(any(TransactionStatus.class));
 
-        // Now verify banned user commits deletion
         SimpleTransactionStatus bannedTxStatus = new SimpleTransactionStatus();
         reset(txManager);
         when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(bannedTxStatus);

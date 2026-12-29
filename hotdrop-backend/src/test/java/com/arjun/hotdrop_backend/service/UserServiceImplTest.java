@@ -97,37 +97,67 @@ class UserServiceImplTest {
     class GetUserByHotDropIdTests {
 
         @Test
-        @DisplayName("Should successfully return public profile with isOwner=true when viewer is the owner")
+        @DisplayName("Should successfully return public profile with isOwner=true and includeEmail=true when viewer is the owner")
         void getUserByHotDropId_OwnerViewer_Success() {
             when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
             when(postRepo.countByUser(sampleUser)).thenReturn(3);
-            when(followRepo.countByFollowing(sampleUser)).thenReturn(10);
-            when(followRepo.countByFollower(sampleUser)).thenReturn(5);
+            when(followRepo.countByFollowingAndFollowerBannedFalse(sampleUser)).thenReturn(10);
+            when(followRepo.countByFollowerAndFollowingBannedFalse(sampleUser)).thenReturn(5);
 
             UserResponseOnSearchDto mockResponse = new UserResponseOnSearchDto();
-            when(userMapper.toSearchResponseDto(sampleUser, true, 3, 10, 5)).thenReturn(mockResponse);
+            when(userMapper.toSearchResponseDto(sampleUser, true, 3, 10, 5, true)).thenReturn(mockResponse);
 
             UserResponseOnSearchDto result = userService.getUserByHotDropId("current_dev", "current_dev");
 
             assertThat(result).isNotNull();
-            verify(userMapper).toSearchResponseDto(sampleUser, true, 3, 10, 5);
+            verify(userMapper).toSearchResponseDto(sampleUser, true, 3, 10, 5, true);
         }
 
         @Test
-        @DisplayName("Should successfully return public profile with isOwner=false when viewer is guest or other user")
+        @DisplayName("Should return public profile with isOwner=false and includeEmail=true when viewer is another signed-in user")
         void getUserByHotDropId_OtherViewer_Success() {
             when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
             when(postRepo.countByUser(sampleUser)).thenReturn(3);
-            when(followRepo.countByFollowing(sampleUser)).thenReturn(10);
-            when(followRepo.countByFollower(sampleUser)).thenReturn(5);
+            when(followRepo.countByFollowingAndFollowerBannedFalse(sampleUser)).thenReturn(10);
+            when(followRepo.countByFollowerAndFollowingBannedFalse(sampleUser)).thenReturn(5);
 
             UserResponseOnSearchDto mockResponse = new UserResponseOnSearchDto();
-            when(userMapper.toSearchResponseDto(sampleUser, false, 3, 10, 5)).thenReturn(mockResponse);
+            when(userMapper.toSearchResponseDto(sampleUser, false, 3, 10, 5, true)).thenReturn(mockResponse);
 
             UserResponseOnSearchDto result = userService.getUserByHotDropId("current_dev", "other_dev");
 
             assertThat(result).isNotNull();
-            verify(userMapper).toSearchResponseDto(sampleUser, false, 3, 10, 5);
+            verify(userMapper).toSearchResponseDto(sampleUser, false, 3, 10, 5, true);
+        }
+
+        @Test
+        @DisplayName("Should hide email (includeEmail=false) when viewer is unauthenticated guest")
+        void getUserByHotDropId_GuestViewer_HidesEmail() {
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+            when(postRepo.countByUser(sampleUser)).thenReturn(3);
+            when(followRepo.countByFollowingAndFollowerBannedFalse(sampleUser)).thenReturn(10);
+            when(followRepo.countByFollowerAndFollowingBannedFalse(sampleUser)).thenReturn(5);
+
+            UserResponseOnSearchDto mockResponse = new UserResponseOnSearchDto();
+            when(userMapper.toSearchResponseDto(sampleUser, false, 3, 10, 5, false)).thenReturn(mockResponse);
+
+            UserResponseOnSearchDto result = userService.getUserByHotDropId("current_dev", null);
+
+            assertThat(result).isNotNull();
+            verify(userMapper).toSearchResponseDto(sampleUser, false, 3, 10, 5, false);
+        }
+
+        @Test
+        @DisplayName("Should hide banned user profile by throwing ResourceNotFoundException")
+        void getUserByHotDropId_BannedUser_ThrowsNotFound() {
+            sampleUser.setBanned(true);
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> userService.getUserByHotDropId("current_dev", "other_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("User profile not found with ID: current_dev");
+
+            verifyNoInteractions(postRepo, followRepo, userMapper);
         }
 
         @Test
@@ -151,7 +181,7 @@ class UserServiceImplTest {
             when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
             when(userRepo.findById(targetUserId)).thenReturn(Optional.of(targetUser));
             when(followRepo.findByFollowerAndFollowing(sampleUser, targetUser)).thenReturn(Optional.empty());
-            when(followRepo.countByFollowing(targetUser)).thenReturn(1);
+            when(followRepo.countByFollowingAndFollowerBannedFalse(targetUser)).thenReturn(1);
 
             FollowResponseDto mockDto = new FollowResponseDto();
             when(userMapper.toFollowResponseDto(true, 1, targetUser)).thenReturn(mockDto);
@@ -177,7 +207,7 @@ class UserServiceImplTest {
             when(userRepo.findById(targetUserId)).thenReturn(Optional.of(targetUser));
             Follow existingFollow = Follow.builder().follower(sampleUser).following(targetUser).build();
             when(followRepo.findByFollowerAndFollowing(sampleUser, targetUser)).thenReturn(Optional.of(existingFollow));
-            when(followRepo.countByFollowing(targetUser)).thenReturn(0);
+            when(followRepo.countByFollowingAndFollowerBannedFalse(targetUser)).thenReturn(0);
 
             FollowResponseDto mockDto = new FollowResponseDto();
             when(userMapper.toFollowResponseDto(false, 0, targetUser)).thenReturn(mockDto);
@@ -222,6 +252,20 @@ class UserServiceImplTest {
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("Target user not found");
         }
+
+        @Test
+        @DisplayName("Should throw ResourceNotFoundException and block follow/notification when target user is banned")
+        void toggleFollowUser_BannedTarget_ThrowsNotFound() {
+            targetUser.setBanned(true);
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+            when(userRepo.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+            assertThatThrownBy(() -> userService.toggleFollowUser(targetUserId, "current_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Target user not found");
+
+            verifyNoInteractions(followRepo, notificationService, redisEvictionHelper);
+        }
     }
 
     @Nested
@@ -236,7 +280,7 @@ class UserServiceImplTest {
 
             Follow follow = Follow.builder().follower(sampleUser).following(targetUser).build();
             Page<Follow> followPage = new PageImpl<>(List.of(follow));
-            when(followRepo.findByFollowing(eq(targetUser), any(Pageable.class))).thenReturn(followPage);
+            when(followRepo.findByFollowingAndFollowerBannedFalse(eq(targetUser), any(Pageable.class))).thenReturn(followPage);
             when(followRepo.existsByFollowerAndFollowing(sampleUser, sampleUser)).thenReturn(false);
 
             FollowerUserDto mockDto = new FollowerUserDto();
@@ -246,6 +290,20 @@ class UserServiceImplTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).hasSize(1);
+            verify(followRepo).findByFollowingAndFollowerBannedFalse(eq(targetUser), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("getUserFollowers should hide banned profile user by throwing ResourceNotFoundException")
+        void getUserFollowers_BannedProfile_ThrowsNotFound() {
+            targetUser.setBanned(true);
+            when(userRepo.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+            assertThatThrownBy(() -> userService.getUserFollowers(targetUserId, "current_dev", 0, 10))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Profile user not found");
+
+            verifyNoInteractions(followRepo);
         }
 
         @Test
@@ -266,7 +324,7 @@ class UserServiceImplTest {
 
             Follow follow = Follow.builder().follower(sampleUser).following(targetUser).build();
             Page<Follow> followPage = new PageImpl<>(List.of(follow));
-            when(followRepo.findByFollower(eq(sampleUser), any(Pageable.class))).thenReturn(followPage);
+            when(followRepo.findByFollowerAndFollowingBannedFalse(eq(sampleUser), any(Pageable.class))).thenReturn(followPage);
             when(followRepo.existsByFollowerAndFollowing(sampleUser, targetUser)).thenReturn(true);
 
             FollowerUserDto mockDto = new FollowerUserDto();
@@ -276,6 +334,20 @@ class UserServiceImplTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).hasSize(1);
+            verify(followRepo).findByFollowerAndFollowingBannedFalse(eq(sampleUser), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("getFollowingList should hide banned profile user by throwing ResourceNotFoundException")
+        void getFollowingList_BannedProfile_ThrowsNotFound() {
+            sampleUser.setBanned(true);
+            when(userRepo.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> userService.getFollowingList(sampleUserId, "current_dev", 0, 10))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("User not found");
+
+            verifyNoInteractions(followRepo);
         }
     }
 
@@ -518,6 +590,60 @@ class UserServiceImplTest {
             List<PostResponseDto.UserSummaryDto> results = userService.searchTop5Users("arjun");
 
             assertThat(results).containsExactly(summaryDto);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateLocation Tests")
+    class UpdateLocationTests {
+
+        @Test
+        @DisplayName("updateLocation should trim and persist user location")
+        void updateLocation_Success() {
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+
+            userService.updateLocation("current_dev", "  Hyderabad, Telangana, India  ");
+
+            assertThat(sampleUser.getLocation()).isEqualTo("Hyderabad, Telangana, India");
+            verify(userRepo).save(sampleUser);
+            verify(redisEvictionHelper).evictCacheEntriesByPrefix("publicUserProfiles", "user:current_dev");
+        }
+
+        @Test
+        @DisplayName("updateLocation should reject blank or oversized location")
+        void updateLocation_Invalid_ThrowsException() {
+            assertThatThrownBy(() -> userService.updateLocation("current_dev", "   "))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Location cannot be blank");
+
+            assertThatThrownBy(() -> userService.updateLocation("current_dev", "a".repeat(151)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("150 characters");
+
+            verifyNoInteractions(userRepo);
+        }
+
+        @Test
+        @DisplayName("updateLocation should block banned user")
+        void updateLocation_BannedUser_ThrowsException() {
+            sampleUser.setBanned(true);
+            when(userRepo.findByHotdropId("current_dev")).thenReturn(Optional.of(sampleUser));
+
+            assertThatThrownBy(() -> userService.updateLocation("current_dev", "Delhi, India"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("banned");
+
+            verify(userRepo, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("updateLocation should throw AccessDeniedException when user does not exist")
+        void updateLocation_UserNotFound_ThrowsException() {
+            when(userRepo.findByHotdropId("missing_dev")).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> userService.updateLocation("missing_dev", "Delhi, India"))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("Authenticated user not found");
         }
     }
 }

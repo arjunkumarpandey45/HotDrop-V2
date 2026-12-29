@@ -131,7 +131,6 @@ class PostAsyncServiceImplTest {
         when(techStackDetectorService.detectTechStack("https://mysite.com"))
                 .thenThrow(new RuntimeException("Detection service error"));
 
-        // Should not throw
         postAsyncService.processTechStackAndStatusAsync(postId, "https://mysite.com");
 
         verify(postRepo, never()).save(any(Post.class));

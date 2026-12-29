@@ -24,12 +24,11 @@ class JwtServiceImplTest {
 
     private JwtServiceImpl jwtService;
 
-    // 256-bit key encoded in Base64
     private static final String TEST_SECRET = Base64.getEncoder().encodeToString(
             "01234567890123456789012345678901".getBytes(StandardCharsets.UTF_8)
     );
-    private static final long JWT_EXPIRATION_MS = 3600000L; // 1 hour
-    private static final long EMAIL_EXPIRATION_MS = 900000L; // 15 minutes
+    private static final long JWT_EXPIRATION_MS = 3600000L;
+    private static final long EMAIL_EXPIRATION_MS = 900000L;
 
     @BeforeEach
     void setUp() {
@@ -203,7 +202,6 @@ class JwtServiceImplTest {
         @Test
         @DisplayName("Should return 0 for expired token")
         void getRemainingExpirationTime_ExpiredToken_ReturnsZero() {
-            // Setup service with negative expiration to simulate immediate expiry
             JwtServiceImpl expiredJwtService = new JwtServiceImpl();
             ReflectionTestUtils.setField(expiredJwtService, "secretKey", TEST_SECRET);
             ReflectionTestUtils.setField(expiredJwtService, "jwtExpirationMs", -1000L);

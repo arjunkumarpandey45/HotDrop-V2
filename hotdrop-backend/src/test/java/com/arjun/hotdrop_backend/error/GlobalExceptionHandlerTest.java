@@ -174,7 +174,6 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getStatus()).isEqualTo(503);
         assertThat(response.getBody().getError()).isEqualTo("Service Unavailable");
-        // Verify no internal infrastructure details or exception messages are leaked in the response
         assertThat(response.getBody().getMessage()).doesNotContain("sensitive-internal-host");
         assertThat(response.getBody().getMessage()).doesNotContain("6379");
         assertThat(response.getBody().getMessage()).contains("Rate limiting service is temporarily unavailable");

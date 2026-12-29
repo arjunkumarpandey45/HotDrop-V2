@@ -34,7 +34,6 @@ class TokenCleanupSchedulerTest {
     void cleanExpiredTokens_Exception_HandledGracefully() {
         when(refreshTokenRepo.deleteByExpiryDateBefore()).thenThrow(new RuntimeException("Database timeout"));
 
-        // Should not throw exception
         tokenCleanupScheduler.cleanExpiredTokens();
 
         verify(refreshTokenRepo).deleteByExpiryDateBefore();
