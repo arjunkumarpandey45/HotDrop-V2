@@ -135,7 +135,7 @@ function ShareModal({ post, onClose }) {
           </div>
         ) : (
           <div className="flex flex-col items-center gap-4 py-2">
-            <div className="p-4 border border-slate-200 rounded-2xl bg-white shadow-sm">
+            <div className="theme-keep-light p-4 border border-slate-200 rounded-2xl bg-white shadow-sm">
               <QRCodeSVG value={postUrl} size={160} />
             </div>
 

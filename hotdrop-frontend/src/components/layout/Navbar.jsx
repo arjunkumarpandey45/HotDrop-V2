@@ -26,6 +26,7 @@ import { useNotificationStore } from "../../store/useNotificationStore";
 
 import SearchModal from "../modals/SearchModal";
 import NotificationDropdown from "../notifications/NotificationDropdown";
+import ThemeToggle from "../common/ThemeToggle";
 
 const Navbar = () => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -360,7 +361,7 @@ const Navbar = () => {
   };
 
   return (
-    <header className={`fixed left-0 right-0 top-0 z-50 px-3 sm:px-4 transition-all duration-300 ${scrolled ? "pt-2" : "pt-3 sm:pt-4"}`}>
+    <header className={`fixed left-0 right-0 top-0 z-50 px-2.5 sm:px-4 transition-all duration-300 ${scrolled ? "pt-2" : "pt-3 sm:pt-4"}`}>
       {(isProfileOpen || isSidebarOpen || isLoginPromptOpen || showSuggestions || isMobileNotificationOpen || isDesktopNotificationOpen) && (
         <button
           type="button"
@@ -417,18 +418,18 @@ const Navbar = () => {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 px-3 shadow-lg shadow-slate-200/50 backdrop-blur-xl">
+            <div className="flex items-center gap-1 sm:gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1 sm:p-1.5 px-2 sm:px-3 shadow-lg shadow-slate-200/50 backdrop-blur-xl shrink-0">
               <button
                 onClick={() => setIsSidebarOpen(true)}
-                className="rounded-xl p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                className="rounded-xl p-1.5 sm:p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                 aria-label="Open Navigation"
               >
                 <Menu className="h-5 w-5" />
               </button>
 
-              <Link to="/" className="flex items-center px-1 tracking-tighter transition active:scale-95">
-                <span className="text-xl sm:text-2xl font-black uppercase text-orange-500">HOT</span>
-                <span className="text-xl sm:text-2xl font-black uppercase text-blue-600">DROP</span>
+              <Link to="/" className="flex items-center px-0.5 sm:px-1 tracking-tighter transition active:scale-95">
+                <span className="text-lg sm:text-2xl font-black uppercase text-orange-500">HOT</span>
+                <span className="text-lg sm:text-2xl font-black uppercase text-blue-600">DROP</span>
               </Link>
             </div>
 
@@ -450,7 +451,7 @@ const Navbar = () => {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-lg shadow-slate-200/50 backdrop-blur-xl">
+            <div className="flex items-center gap-0.5 sm:gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1 sm:p-1.5 shadow-lg shadow-slate-200/50 backdrop-blur-xl shrink-0">
               <button
                 onClick={handleCreateClick}
                 className="group relative hidden md:flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
@@ -462,7 +463,7 @@ const Navbar = () => {
               <div className="relative" ref={desktopNotificationRef}>
                 <button
                   onClick={() => handleNotificationButtonClick(false)}
-                  className={`relative rounded-xl p-2 transition cursor-pointer ${
+                  className={`relative rounded-xl p-1.5 sm:p-2 transition cursor-pointer ${
                     isDesktopNotificationOpen || isMobileNotificationOpen
                       ? "bg-blue-50 text-blue-600"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -471,7 +472,7 @@ const Navbar = () => {
                 >
                   <Bell className="h-5 w-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow-sm ring-2 ring-white animate-pulse">
+                    <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow-sm ring-2 ring-white animate-pulse">
                       {unreadCount > 9 ? "9+" : unreadCount}
                     </span>
                   )}
@@ -482,6 +483,8 @@ const Navbar = () => {
                   onClose={() => setIsDesktopNotificationOpen(false)}
                 />
               </div>
+
+              <ThemeToggle />
 
               {isMobileNotificationOpen && (
                 <div className="fixed inset-x-3 top-16 z-50 md:hidden">
@@ -499,7 +502,7 @@ const Navbar = () => {
                     setIsMobileNotificationOpen(false);
                     setIsDesktopNotificationOpen(false);
                   }}
-                  className={`rounded-xl p-2 transition cursor-pointer ${
+                  className={`rounded-xl p-1.5 sm:p-2 transition cursor-pointer ${
                     isMobileSettingsOpen
                       ? "bg-slate-100 text-slate-900"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"

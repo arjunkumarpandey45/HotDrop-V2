@@ -1,14 +1,28 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "./styles/theme.css";
 
 body div.Toastify__toast-container {
   z-index: 9999999;
   position: fixed;
 }
 
+:root.dark {
+  --toastify-color-dark: #131c2e;
+  --toastify-text-color-dark: #f1f5f9;
+}
+
 body div.Toastify__toast {
   box-shadow: none;
   padding: 0;
   min-height: auto;
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+
+.dark body div.Toastify__toast-theme--dark {
+  background-color: rgba(19, 28, 46, 0.96);
+  color: #f1f5f9;
 }
 
 body div.Toastify__toast-body {

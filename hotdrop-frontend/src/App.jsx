@@ -24,6 +24,7 @@ import AdminUsers from './pages/admin/AdminUsers';
 import ContactUs from './pages/contact/ContactUs';
 import WhyHotDrop from './pages/about/WhyHotDrop';
 import { useAuthStore, useUIStore } from './store/useAuthStore';
+import { useThemeStore } from './store/useThemeStore';
 import { Slide, ToastContainer } from 'react-toastify';
 import { hasVisitedBefore, markAsVisited } from './utils/visitor';
 
@@ -291,6 +292,8 @@ const router = createBrowserRouter([
   ]);
 
 function App() {
+  const theme = useThemeStore((state) => state.theme);
+
   return (
     <>
       <RouterProvider router={router} />
@@ -299,7 +302,7 @@ function App() {
         autoClose={1500}
         hideProgressBar
         closeButton={false}
-        theme="light"
+        theme={theme}
         transition={Slide}
         style={{ zIndex: 9999999 }}
       />

@@ -46,6 +46,29 @@
       if (typeof global === 'undefined') {
         window.global = window;
       }
+      (function () {
+        try {
+          var saved = localStorage.getItem('hotdrop-theme');
+          var isDark = saved === 'dark';
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.dataset.theme = 'dark';
+            root.style.colorScheme = 'dark';
+            var themeMeta = document.querySelector('meta[name="theme-color"]');
+            if (themeMeta) themeMeta.setAttribute('content', '#0b1120');
+            var statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+            if (statusMeta) statusMeta.setAttribute('content', 'black-translucent');
+          } else {
+            root.classList.remove('dark');
+            root.dataset.theme = 'light';
+            root.style.colorScheme = 'light';
+          }
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.style.colorScheme = 'light';
+        }
+      })();
     </script>
   </head>
   <body>
