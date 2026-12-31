@@ -29,6 +29,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Configures stateless Spring Security, CORS, OAuth2 login, CSRF/JWT filter ordering, and route authorization.
+ */
 @Slf4j
 @Configuration
 @EnableWebSecurity

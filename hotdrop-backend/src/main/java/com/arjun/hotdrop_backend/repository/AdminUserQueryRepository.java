@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Builds parameterized native SQL queries for admin user filtering, sorting, pagination, and aggregate stats.
+ */
 @Repository
 @RequiredArgsConstructor
 public class AdminUserQueryRepository {

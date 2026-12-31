@@ -29,6 +29,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Validates request origins and handles CSRF token verification for cross-origin requests.
+ */
 @Slf4j
 @Component
 public class CsrfProtectionFilter extends OncePerRequestFilter {

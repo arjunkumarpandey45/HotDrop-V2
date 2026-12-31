@@ -10,6 +10,9 @@ import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.*;
 
+/**
+ * Validates outbound URLs, hostnames, and every resolved IP address against SSRF rules.
+ */
 @Slf4j
 @Component
 public class UrlSecurityValidator {

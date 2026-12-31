@@ -19,6 +19,9 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.List;
 
+/**
+ * Verifies established socket destination IPs and enforces pinned addresses to block SSRF and DNS rebinding.
+ */
 @Slf4j
 public class HardenedHttpClientConnectionOperator extends DefaultHttpClientConnectionOperator {
 

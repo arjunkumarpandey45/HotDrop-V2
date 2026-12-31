@@ -37,6 +37,9 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * {@link HttpClient} wrapper backed by Apache HttpComponents 5 with controlled DNS, IP pinning, and disabled auto-redirects.
+ */
 @Slf4j
 public class SafeDnsHttpClient extends HttpClient implements AutoCloseable {
 

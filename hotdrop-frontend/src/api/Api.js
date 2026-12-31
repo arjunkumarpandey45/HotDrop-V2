@@ -31,6 +31,7 @@ export function hasSessionHint() {
   }
 }
 
+// Shared Axios instance with cookie auth, CSRF header handling, and cross-tab token refresh.
 const API = axios.create({
   baseURL: URL,
   withCredentials: true,

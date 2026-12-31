@@ -9,6 +9,9 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 
 import java.time.Duration;
 
+/**
+ * Configures Bucket4j's Redis proxy manager; requires a standalone Lettuce {@link RedisClient}.
+ */
 @Configuration
 public class Bucket4jRedisConfig {
 

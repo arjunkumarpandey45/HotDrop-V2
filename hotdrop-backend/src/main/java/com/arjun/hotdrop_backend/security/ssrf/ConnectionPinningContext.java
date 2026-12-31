@@ -5,6 +5,9 @@ import java.net.http.HttpRequest;
 import java.util.*;
 import java.util.function.Supplier;
 
+/**
+ * Pins validated destination IPs per host and request across threads to prevent DNS rebinding.
+ */
 public final class ConnectionPinningContext {
 
     private static final ThreadLocal<Map<String, List<InetAddress>>> PINNED_BY_HOST = ThreadLocal.withInitial(HashMap::new);

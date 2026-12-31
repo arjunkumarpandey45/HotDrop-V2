@@ -11,6 +11,9 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
+/**
+ * Wires the shared SSRF-hardened outbound {@link HttpClient} bean with controlled DNS and timeouts.
+ */
 @Configuration
 public class HttpClientConfig {
 

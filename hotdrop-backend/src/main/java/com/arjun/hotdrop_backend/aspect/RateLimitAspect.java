@@ -25,6 +25,9 @@ import java.net.InetAddress;
 import java.time.Duration;
 import java.util.regex.Pattern;
 
+/**
+ * Enforces {@link RateLimited} using Redis-backed Bucket4j with a bounded local fallback cache.
+ */
 @Slf4j
 @Aspect
 @Component

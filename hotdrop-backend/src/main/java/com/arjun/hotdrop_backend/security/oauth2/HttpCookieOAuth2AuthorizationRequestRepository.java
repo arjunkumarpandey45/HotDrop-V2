@@ -26,6 +26,9 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Optional;
 
+/**
+ * Stores OAuth2 authorization requests in short-lived cookies with a strict deserialization allowlist.
+ */
 @Slf4j
 @Component
 public class HttpCookieOAuth2AuthorizationRequestRepository

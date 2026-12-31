@@ -11,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Evicts Redis cache entries by prefix using non-blocking {@code SCAN} and {@code UNLINK}.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j

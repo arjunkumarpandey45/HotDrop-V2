@@ -26,6 +26,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.LocalDateTime;
 
+/**
+ * Authenticates incoming requests using JWT access tokens from the Authorization header or cookies
+ * and rejects tokens present in the blacklist.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
