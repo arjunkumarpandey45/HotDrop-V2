@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.entity;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
@@ -86,13 +87,14 @@ private  String profileImagePublicId;
 
     @PrePersist
     public void prePersist() {
-        this.createdAt = LocalDateTime.now();
-        this.updatedAt = LocalDateTime.now();
+        LocalDateTime nowIst = TimeConfig.nowIst();
+        this.createdAt = nowIst;
+        this.updatedAt = nowIst;
     }
 
     @PreUpdate
     public void preUpdate() {
-        this.updatedAt = LocalDateTime.now();
+        this.updatedAt = TimeConfig.nowIst();
     }
 
     @ManyToMany(fetch = FetchType.EAGER)

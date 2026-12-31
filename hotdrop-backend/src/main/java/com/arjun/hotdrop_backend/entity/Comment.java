@@ -3,6 +3,7 @@ package com.arjun.hotdrop_backend.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -34,6 +35,6 @@ public class Comment {
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = TimeConfig.nowIst();
     }
 }

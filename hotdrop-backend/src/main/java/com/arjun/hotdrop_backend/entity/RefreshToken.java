@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.entity;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -24,6 +25,7 @@ public class RefreshToken {
     @Column(name = "family_id", nullable = false)
     private UUID familyId;
 
+    @Convert(converter = TimeConfig.IstInstantConverter.class)
     @Column(nullable = false, name = "expiry_date")
     private Instant expiryDate;
 

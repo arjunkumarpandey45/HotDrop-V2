@@ -27,6 +27,7 @@ import UserPost from "../post/UserPost";
 import dp from "../../assets/dp.jpg";
 import { mergeDeduplicated } from "../../hooks/usePaginatedFetch";
 import { mergeUpdatedPost } from "../../utils/postHelpers";
+import { formatMonthYearIST } from "../../utils/dateUtils";
 
 const getEntityId = (obj) => {
   if (!obj) return "";
@@ -628,22 +629,7 @@ function EditUserProfile() {
     displayUser?.joinDate ||
     displayUser?.userResponseDto?.createdAt;
 
-  const getFormattedJoinedDate = (dateVal) => {
-    if (!dateVal) {
-      return new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" });
-    }
-    try {
-      const d = new Date(dateVal);
-      if (Number.isNaN(Number(d.getTime()))) {
-        return new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" });
-      }
-      return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-    } catch {
-      return new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" });
-    }
-  };
-
-  const formattedJoinedDate = getFormattedJoinedDate(rawDate);
+  const formattedJoinedDate = formatMonthYearIST(rawDate, null);
 
   const creatorPosts = displayUser?.posts || [];
 
@@ -906,9 +892,11 @@ function EditUserProfile() {
                 <span className="flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
                   📍 {displayUser?.location || "India"}
                 </span>
-                <span className="flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
-                  <Calendar size={13} className="text-blue-600" /> Joined {formattedJoinedDate}
-                </span>
+                {formattedJoinedDate && (
+                  <span className="flex items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
+                    <Calendar size={13} className="text-blue-600" /> Joined {formattedJoinedDate}
+                  </span>
+                )}
               </div>
 
             </div>

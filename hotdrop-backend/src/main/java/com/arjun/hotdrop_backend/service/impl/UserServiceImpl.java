@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.*;
 
@@ -25,7 +26,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -305,7 +305,7 @@ public class UserServiceImpl implements UserService {
                                 .user(currentUser)
                                 .imageUrl(currentUser.getProfileImageUrl())
                                 .publicId(existingPublicId)
-                                .changedAt(LocalDateTime.now())
+                                .changedAt(TimeConfig.nowIst())
                                 .build();
 
                         userImageHistoryRepo.save(historyRecord);

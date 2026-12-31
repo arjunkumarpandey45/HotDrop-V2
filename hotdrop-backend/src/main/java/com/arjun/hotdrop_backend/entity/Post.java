@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,8 +68,8 @@ public class Post {
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-        this.lastChecked = LocalDateTime.now();
+        this.createdAt = TimeConfig.nowIst();
+        this.lastChecked = TimeConfig.nowIst();
         this.isLinkDead = false;
     }
 }

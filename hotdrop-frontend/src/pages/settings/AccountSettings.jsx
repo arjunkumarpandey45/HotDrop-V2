@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import API from "../../api/Api";
+import { formatDateIST } from "../../utils/dateUtils";
 import { useAuthStore } from "../../store/useAuthStore";
 import {
   showSuccessToast,
@@ -1046,7 +1047,7 @@ const AccountSettings = () => {
                           <div className="flex items-center justify-between text-slate-500 text-[11px]">
                             <span className="text-slate-400 font-medium">Linked on</span>
                             <span className="font-semibold text-slate-600">
-                              {new Date(googleAccount.linkedAt).toLocaleDateString()}
+                              {formatDateIST(googleAccount.linkedAt)}
                             </span>
                           </div>
                         )}
@@ -1127,7 +1128,7 @@ const AccountSettings = () => {
                           <div className="flex items-center justify-between text-slate-500 text-[11px]">
                             <span className="text-slate-400 font-medium">Linked on</span>
                             <span className="font-semibold text-slate-600">
-                              {new Date(githubAccount.linkedAt).toLocaleDateString()}
+                              {formatDateIST(githubAccount.linkedAt)}
                             </span>
                           </div>
                         )}

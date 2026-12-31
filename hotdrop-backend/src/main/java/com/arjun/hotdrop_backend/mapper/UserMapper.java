@@ -69,6 +69,7 @@ public class UserMapper {
                 .githubUrl(user.getGithubUrl())
                 .leetcodeUrl(user.getLeetcodeUrl())
                 .location(resolveLocation(user))
+                .createdAt(user.getCreatedAt())
                 .postCount(postCount)
                 .followerCount(followerCount)
                 .followingCount(followingCount)

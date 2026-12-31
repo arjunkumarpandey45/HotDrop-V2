@@ -9,6 +9,7 @@ import {
   buildAdminUsersParams,
   createDebouncer,
   createDefaultFilters,
+  formatDateTime,
   formatLastLogin,
   getActiveFilterChips,
   getFullName,
@@ -231,7 +232,8 @@ test("formatting and safety helpers handle null lastLoginAt, zero counts, and un
   assert.equal(formatLastLogin(null), "Never logged in");
   assert.equal(formatLastLogin(""), "Never logged in");
   assert.equal(formatLastLogin("invalid-date"), "Never logged in");
-  assert.notEqual(formatLastLogin("2026-12-01T10:30:00"), "Never logged in");
+  assert.equal(formatDateTime("2026-12-31T20:50:53.634752+05:30"), "Dec 31, 2026, 08:50 PM IST");
+  assert.equal(formatLastLogin("2026-12-01T10:30:00"), "Dec 1, 2026, 10:30 AM IST");
 
   assert.equal(getSafeCount(null), 0);
   assert.equal(getSafeCount(undefined), 0);

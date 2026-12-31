@@ -1,9 +1,9 @@
 package com.arjun.hotdrop_backend.entity;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.enums.NotificationType;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -43,14 +43,13 @@ public class Notification {
     @Builder.Default
     private boolean dismissed = false;
 
-    @CreationTimestamp
     @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeConfig.nowIst();
 
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {
-            this.createdAt = LocalDateTime.now();
+            this.createdAt = TimeConfig.nowIst();
         }
     }
 }

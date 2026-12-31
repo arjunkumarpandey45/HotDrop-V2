@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.dto.AuthResultDto;
 import com.arjun.hotdrop_backend.dto.LinkedAccountsSummaryDto;
 import com.arjun.hotdrop_backend.dto.LoginResponseDto;
@@ -35,7 +36,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -391,7 +391,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             throw new IllegalStateException("Your account has been banned.");
         }
 
-        user.setLastLoginAt(LocalDateTime.now());
+        user.setLastLoginAt(TimeConfig.nowIst());
         userRepo.save(user);
 
         String accessToken = jwtService.generateTokenFromHotdropId(user.getHotdropId());
@@ -503,7 +503,7 @@ public class OAuth2AccountServiceImpl implements OAuth2AccountService {
             }
         }
 
-        user.setLastLoginAt(LocalDateTime.now());
+        user.setLastLoginAt(TimeConfig.nowIst());
         userRepo.save(user);
 
         String accessToken = jwtService.generateTokenFromHotdropId(user.getHotdropId());

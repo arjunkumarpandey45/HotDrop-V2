@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.scheduler;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.entity.Post;
 import com.arjun.hotdrop_backend.enums.NotificationType;
 import com.arjun.hotdrop_backend.repository.PostRepo;
@@ -40,7 +41,7 @@ public class LinkTrackingScheduler {
 
     @Scheduled(fixedDelay = 600000)
     public void startLiveTracking() {
-        log.info("Started checking project links at {}", LocalDateTime.now());
+        log.info("Started checking project links at {}", TimeConfig.nowIst());
 
         try {
             List<Post> allPosts = transactionTemplate.execute(status -> postRepo.findAllWithActiveProjectLinks());
@@ -118,7 +119,7 @@ public class LinkTrackingScheduler {
                         }
                     }
                     post.setLinkDead(currentlyDead);
-                    post.setLastChecked(LocalDateTime.now());
+                    post.setLastChecked(TimeConfig.nowIst());
 
 
                 }

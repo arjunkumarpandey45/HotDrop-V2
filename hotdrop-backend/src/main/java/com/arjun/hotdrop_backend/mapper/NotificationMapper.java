@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.mapper;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.dto.NotificationResponseDto;
 import com.arjun.hotdrop_backend.entity.Notification;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,7 @@ public class NotificationMapper {
                 .referenceId(notification.getReferenceId())
                 .shareUrl(postShareUrl)
                 .isRead(notification.isRead())
-                .createdAt(notification.getCreatedAt() != null ? notification.getCreatedAt() : LocalDateTime.now())
+                .createdAt(notification.getCreatedAt() != null ? notification.getCreatedAt() : TimeConfig.nowIst())
                 .build();
     }
 }

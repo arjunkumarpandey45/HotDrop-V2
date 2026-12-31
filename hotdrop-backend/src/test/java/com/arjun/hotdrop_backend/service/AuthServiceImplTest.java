@@ -32,6 +32,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -584,7 +585,7 @@ class AuthServiceImplTest {
 
             assertThat(savedOtp.getEmail()).isEqualTo("test@hotdrop.io");
             assertThat(savedOtp.getOtpHash()).isEqualTo("hashed_otp");
-            assertThat(savedOtp.getExpiryDate()).isAfter(LocalDateTime.now());
+            assertThat(savedOtp.getExpiryDate()).isAfter(TimeConfig.nowIst());
             verify(emailService).sendOTP(eq("test@hotdrop.io"), eq("Arjun"), anyString());
         }
 
@@ -635,7 +636,7 @@ class AuthServiceImplTest {
             OtpVerification activeOtp = OtpVerification.builder()
                     .email("test@hotdrop.io")
                     .otpHash("hashed_otp")
-                    .expiryDate(LocalDateTime.now().plusMinutes(3))
+                    .expiryDate(TimeConfig.nowIst().plusMinutes(3))
                     .build();
 
             when(otpVerificationRepo.findByEmail("test@hotdrop.io")).thenReturn(Optional.of(activeOtp));
@@ -676,7 +677,7 @@ class AuthServiceImplTest {
             OtpVerification expiredOtp = OtpVerification.builder()
                     .email("test@hotdrop.io")
                     .otpHash("hashed_otp")
-                    .expiryDate(LocalDateTime.now().minusMinutes(1))
+                    .expiryDate(TimeConfig.nowIst().minusMinutes(1))
                     .build();
 
             when(otpVerificationRepo.findByEmail("test@hotdrop.io")).thenReturn(Optional.of(expiredOtp));
@@ -699,7 +700,7 @@ class AuthServiceImplTest {
             OtpVerification activeOtp = OtpVerification.builder()
                     .email("test@hotdrop.io")
                     .otpHash("hashed_otp")
-                    .expiryDate(LocalDateTime.now().plusMinutes(3))
+                    .expiryDate(TimeConfig.nowIst().plusMinutes(3))
                     .build();
 
             when(otpVerificationRepo.findByEmail("test@hotdrop.io")).thenReturn(Optional.of(activeOtp));
@@ -722,7 +723,7 @@ class AuthServiceImplTest {
             OtpVerification activeOtp = OtpVerification.builder()
                     .email("ghost@hotdrop.io")
                     .otpHash("hashed_otp")
-                    .expiryDate(LocalDateTime.now().plusMinutes(3))
+                    .expiryDate(TimeConfig.nowIst().plusMinutes(3))
                     .build();
 
             when(otpVerificationRepo.findByEmail("ghost@hotdrop.io")).thenReturn(Optional.of(activeOtp));

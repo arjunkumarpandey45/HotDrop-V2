@@ -13,8 +13,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
-import { formatDistanceToNow } from "date-fns";
-import { parseServerDate } from "../../utils/dateUtils";
+import { formatRelativeTime } from "../../utils/dateUtils";
 import dp from "../../assets/dp.jpg";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect } from "react";
@@ -393,11 +392,7 @@ function ImageModal({
                     @{creator?.hotdropId || "user"}
                   </Link>
                   <span className="text-[10px] font-medium text-slate-400">
-                    {livePost.createdAt ? (
-                      formatDistanceToNow(parseServerDate(livePost.createdAt) || new Date(), { addSuffix: true })
-                    ) : (
-                      "just now"
-                    )}
+                    {formatRelativeTime(livePost.createdAt, "just now")}
                   </span>
                 </div>
               </div>

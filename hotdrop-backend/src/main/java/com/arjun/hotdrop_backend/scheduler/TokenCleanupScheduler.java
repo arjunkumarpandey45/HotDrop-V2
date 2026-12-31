@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Component
 @RequiredArgsConstructor
@@ -22,7 +22,7 @@ public class TokenCleanupScheduler {
     public void cleanExpiredTokens() {
         log.info("Starting scheduled cleanup of expired refresh tokens...");
         try {
-            int deletedTokens = refreshTokenRepo.deleteByExpiryDateBefore();
+            int deletedTokens = refreshTokenRepo.deleteByExpiryDateBefore(Instant.now());
             log.info("Completed token cleanup. Successfully removed {} expired refresh tokens.", deletedTokens);
         } catch (Exception e) {
             log.error("Failed to run scheduled token cleanup", e);

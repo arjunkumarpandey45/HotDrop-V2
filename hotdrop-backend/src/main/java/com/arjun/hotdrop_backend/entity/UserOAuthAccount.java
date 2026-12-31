@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.entity;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.enums.AuthProvider;
 import jakarta.persistence.*;
 import lombok.*;
@@ -41,6 +42,6 @@ public class UserOAuthAccount {
 
     @PrePersist
     public void prePersist() {
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = TimeConfig.nowIst();
     }
 }

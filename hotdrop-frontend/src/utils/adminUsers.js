@@ -1,3 +1,5 @@
+import { formatDateTimeIST } from "./dateUtils.js";
+
 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 export const DEFAULT_PAGE_SIZE = 20;
 export const DEFAULT_SORT_KEY = "created_at_desc";
@@ -284,16 +286,7 @@ export function getSafeCount(value) {
 }
 
 export function formatDateTime(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTimeIST(value, "—", { includeZone: true });
 }
 
 export function formatLastLogin(value) {

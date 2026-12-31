@@ -1,8 +1,10 @@
 package com.arjun.hotdrop_backend.dto;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.enums.NotificationType;
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import lombok.Builder;
 import lombok.Data;
 
@@ -21,6 +23,7 @@ public class NotificationResponseDto {
     private String shareUrl;
     @JsonProperty("isRead")
     private boolean isRead;
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    @JsonSerialize(using = TimeConfig.IstLocalDateTimeSerializer.class)
+    @JsonDeserialize(using = TimeConfig.IstLocalDateTimeDeserializer.class)
     private LocalDateTime createdAt;
 }

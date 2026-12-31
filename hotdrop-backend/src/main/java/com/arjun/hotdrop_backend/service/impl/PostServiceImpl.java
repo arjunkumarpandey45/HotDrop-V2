@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.dto.*;
 import com.arjun.hotdrop_backend.entity.*;
 import com.arjun.hotdrop_backend.enums.NotificationType;
@@ -28,7 +29,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.*;
 
 import com.arjun.hotdrop_backend.security.ssrf.LinkCheckResult;
@@ -437,7 +437,7 @@ public class PostServiceImpl implements PostService {
                 }
                 if (linkPlan.urlChanged() || linkPlan.verifiedInRedis()) {
                     post.setLinkDead(false);
-                    post.setLastChecked(LocalDateTime.now());
+                    post.setLastChecked(TimeConfig.nowIst());
                 }
             }
 
@@ -793,7 +793,7 @@ public class PostServiceImpl implements PostService {
                         .user(user)
                         .imageUrl(img.getUrl())
                         .publicId(historyPublicId)
-                        .changedAt(LocalDateTime.now())
+                        .changedAt(TimeConfig.nowIst())
                         .build());
             }
         }

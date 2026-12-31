@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import dp from "../../assets/dp.jpg";
 import usePaginatedFetch, { mergeDeduplicated } from "../../hooks/usePaginatedFetch";
 import LoadMoreTrigger from "../common/LoadMoreTrigger";
-import { parseServerDate } from "../../utils/dateUtils";
+import { formatShortDateTimeIST } from "../../utils/dateUtils";
 
 function CommentModal({
   post,
@@ -98,22 +98,7 @@ function CommentModal({
     }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "just now";
-    try {
-      const options = {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      };
-      const parsed = parseServerDate(dateString);
-      if (!parsed) return "just now";
-      return parsed.toLocaleDateString("en-US", options);
-    } catch {
-      return "just now";
-    }
-  };
+  const formatDate = (dateString) => formatShortDateTimeIST(dateString, "just now");
 
   const handleSubmit = async (e) => {
     e.preventDefault();

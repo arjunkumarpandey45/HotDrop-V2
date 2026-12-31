@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.dto.NotificationResponseDto;
 import com.arjun.hotdrop_backend.mapper.NotificationMapper;
 import com.arjun.hotdrop_backend.entity.Notification;
@@ -46,7 +47,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .message(message)
                 .referenceId(referenceId)
                 .isRead(false)
-                .createdAt(LocalDateTime.now())
+                .createdAt(TimeConfig.nowIst())
                 .build();
 
         Notification saved = notificationRepo.save(notification);

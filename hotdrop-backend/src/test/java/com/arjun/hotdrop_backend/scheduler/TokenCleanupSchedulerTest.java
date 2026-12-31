@@ -8,6 +8,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
+
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,20 +25,20 @@ class TokenCleanupSchedulerTest {
     @Test
     @DisplayName("Should successfully delete expired refresh tokens")
     void cleanExpiredTokens_Success() {
-        when(refreshTokenRepo.deleteByExpiryDateBefore()).thenReturn(5);
+        when(refreshTokenRepo.deleteByExpiryDateBefore(any(Instant.class))).thenReturn(5);
 
         tokenCleanupScheduler.cleanExpiredTokens();
 
-        verify(refreshTokenRepo).deleteByExpiryDateBefore();
+        verify(refreshTokenRepo).deleteByExpiryDateBefore(any(Instant.class));
     }
 
     @Test
     @DisplayName("Should catch exception during token cleanup and log error without throwing")
     void cleanExpiredTokens_Exception_HandledGracefully() {
-        when(refreshTokenRepo.deleteByExpiryDateBefore()).thenThrow(new RuntimeException("Database timeout"));
+        when(refreshTokenRepo.deleteByExpiryDateBefore(any(Instant.class))).thenThrow(new RuntimeException("Database timeout"));
 
         tokenCleanupScheduler.cleanExpiredTokens();
 
-        verify(refreshTokenRepo).deleteByExpiryDateBefore();
+        verify(refreshTokenRepo).deleteByExpiryDateBefore(any(Instant.class));
     }
 }

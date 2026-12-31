@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.service.impl;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.mapper.AuthMapper;
 
 
@@ -278,7 +279,7 @@ private final RefreshTokenService refreshTokenService;
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(user.getHotdropId(), loginRequestDto.getPassword()));
 
-        user.setLastLoginAt(LocalDateTime.now());
+        user.setLastLoginAt(TimeConfig.nowIst());
         String normalizedLocation = normalizeLocation(loginRequestDto.getLocation());
         if (normalizedLocation != null) {
             user.setLocation(normalizedLocation);
@@ -321,7 +322,7 @@ private final RefreshTokenService refreshTokenService;
         String otp = String.valueOf(otpNum);
 
         String hashedOtp = passwordEncoder.encode(otp);
-        LocalDateTime expiry = LocalDateTime.now().plusMinutes(5);
+        LocalDateTime expiry = TimeConfig.nowIst().plusMinutes(5);
 
         otpVerificationRepo.deleteByEmail(user.getEmail());
         otpVerificationRepo.flush();
@@ -348,7 +349,7 @@ private final RefreshTokenService refreshTokenService;
                     return new ResourceNotFoundException("OTP session not found or invalid request.");
                 });
 
-        if (otpVerification.getExpiryDate().isBefore(LocalDateTime.now())) {
+        if (otpVerification.getExpiryDate().isBefore(TimeConfig.nowIst())) {
             otpVerificationRepo.delete(otpVerification);
             log.warn("Reset code expired for: {}", MaskUtils.maskEmail(normalizedEmail));
             throw new IllegalArgumentException("OTP has expired. Please request a new one.");

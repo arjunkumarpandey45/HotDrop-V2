@@ -1,5 +1,6 @@
 package com.arjun.hotdrop_backend.mapper;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import com.arjun.hotdrop_backend.error.ApiErrorResponseDto;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +14,7 @@ public class ErrorMapper {
                 .status(status)
                 .error(error)
                 .message(message)
-                .timestamp(LocalDateTime.now())
+                .timestamp(TimeConfig.nowIst())
                 .path(path)
                 .requestId(requestId)
                 .build();

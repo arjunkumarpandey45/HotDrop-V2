@@ -14,7 +14,7 @@ import {
   Pencil,
 } from "lucide-react";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
-import { formatDistanceToNow } from "date-fns";
+import { formatRelativeTime } from "../../utils/dateUtils";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
 import ShareModal from "../../components/modals/ShareModal";
@@ -287,9 +287,7 @@ function FromShare() {
                 </span>
                 <div className="flex items-center text-[9px] font-medium text-slate-400">
                   <Clock size={10} className="mr-1" />
-                  {post.createdAt
-                    ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })
-                    : "just now"}
+                  {formatRelativeTime(post.createdAt, "just now")}
                 </div>
               </div>
             </button>

@@ -28,6 +28,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.aop.framework.ProxyFactory;
 
 import java.time.Instant;
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
@@ -219,7 +220,7 @@ class RefreshTokenConcurrencyAndLifecycleTest {
                 .id(UUID.randomUUID())
                 .email("user@hotdrop.io")
                 .otpHash("hashed")
-                .expiryDate(LocalDateTime.now().plusMinutes(3))
+                .expiryDate(TimeConfig.nowIst().plusMinutes(3))
                 .failedAttempts(4)
                 .build();
 

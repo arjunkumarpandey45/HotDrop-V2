@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +35,6 @@ public interface RefreshTokenRepo extends JpaRepository<RefreshToken, UUID> {
     int revokeFamily(@Param("familyId") UUID familyId);
 
     @Modifying
-    @Query("DELETE FROM RefreshToken r WHERE r.expiryDate < CURRENT_TIMESTAMP")
-    int deleteByExpiryDateBefore();
+    @Query("DELETE FROM RefreshToken r WHERE r.expiryDate < :now")
+    int deleteByExpiryDateBefore(@Param("now") Instant now);
 }

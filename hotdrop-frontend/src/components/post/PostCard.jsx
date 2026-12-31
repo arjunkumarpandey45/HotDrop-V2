@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatDistanceToNow } from "date-fns";
-import { parseServerDate } from "../../utils/dateUtils";
+import { formatRelativeTime } from "../../utils/dateUtils";
 import {
   Heart,
   MessageCircle,
@@ -21,15 +20,7 @@ import PostTags from "./PostTags";
 import PostDescription from "./PostDescription";
 import dp from "../../assets/dp.jpg";
 
-const formatTime = (dateString) => {
-  try {
-    const parsed = parseServerDate(dateString);
-    if (!parsed) return "recently";
-    return formatDistanceToNow(parsed, { addSuffix: true });
-  } catch {
-    return "recently";
-  }
-};
+const formatTime = (dateString) => formatRelativeTime(dateString, "recently");
 
 function PostCard({
   post,

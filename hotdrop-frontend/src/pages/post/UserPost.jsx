@@ -14,8 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
-import { formatDistanceToNow } from "date-fns";
-import { parseServerDate } from "../../utils/dateUtils";
+import { compareServerDatesDesc, formatRelativeTime } from "../../utils/dateUtils";
 import ImageModal from "../../components/modals/ImageModal";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
@@ -119,9 +118,7 @@ function UserPost({
   }, []);
 
   const sourcePosts = postsOverride || userPosts || user?.posts || [];
-  const posts = [...sourcePosts].sort(
-    (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-  );
+  const posts = [...sourcePosts].sort((a, b) => compareServerDatesDesc(a.createdAt, b.createdAt));
 
   const toggleExpand = (e, postId) => {
     e.preventDefault();
@@ -575,9 +572,7 @@ function UserPost({
                         @{creatorHandle}
                       </Link>
                       <span className="text-[9px] font-medium text-slate-400 mt-0.5">
-                        {post.createdAt
-                          ? formatDistanceToNow(parseServerDate(post.createdAt) || new Date(), { addSuffix: true })
-                          : "just now"}
+                        {formatRelativeTime(post.createdAt, "just now")}
                       </span>
                     </div>
                   </div>
@@ -830,11 +825,7 @@ function UserPost({
                   </div>
 
                   <div className="flex items-center text-[9px] font-bold text-slate-400">
-                    {post.createdAt ? (
-                      <span>{formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}</span>
-                    ) : (
-                      <span>just now</span>
-                    )}
+                    <span>{formatRelativeTime(post.createdAt, "just now")}</span>
                   </div>
 
                   <div className="flex justify-between items-center mt-auto border-t pt-3">

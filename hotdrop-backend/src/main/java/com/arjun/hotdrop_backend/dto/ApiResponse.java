@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import com.arjun.hotdrop_backend.config.TimeConfig;
 import java.time.LocalDateTime;
 
 @Data
@@ -18,5 +19,5 @@ public class ApiResponse<T> {
     private String error;
 
     @Builder.Default
-    private LocalDateTime timestamp = LocalDateTime.now();
+    private LocalDateTime timestamp = TimeConfig.nowIst();
 }
