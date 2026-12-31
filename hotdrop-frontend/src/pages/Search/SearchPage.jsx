@@ -14,8 +14,7 @@ import PostSkeleton from "../../components/common/PostSkeleton";
 import QuickTopicBar from "../../components/common/QuickTopicBar";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import TechFilterModal from "../../components/modals/TechFilterModal";
-import { toast } from "react-toastify";
-import { showErrorToast } from "../../toast/Toast";
+import { showErrorToast, showFeedErrorToast } from "../../toast/Toast";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
 import ShareModal from "../../components/modals/ShareModal";
@@ -172,7 +171,8 @@ function SearchPage() {
       console.error("Search fetch error:", error);
       // Suppress 429 rate-limit toast spam during background pagination
       if (error?.response?.status !== 429) {
-        toast.error("Failed to load search results.", {
+        showFeedErrorToast("Failed to load search results. Please try again.", {
+          title: "Search Failed",
           toastId: "search-fetch-error",
         });
       }

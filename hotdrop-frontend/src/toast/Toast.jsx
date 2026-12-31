@@ -545,6 +545,52 @@ const showDeadLinkToast = (msg = "This project link is currently down.") => {
   );
 };
 
+const showFeedErrorToast = (
+  msg = "Failed to load posts. Please try again.",
+  options = {}
+) => {
+  if (typeof msg === "string" && msg.toLowerCase().includes("banned")) {
+    showBannedToast();
+    return;
+  }
+  if (Date.now() - lastRateLimitToastTime < 2000) {
+    return;
+  }
+  const {
+    title = "Couldn't Load Posts",
+    toastId = "feed-fetch-error",
+  } = options;
+  const textToShow =
+    typeof msg === "string" && msg.trim()
+      ? msg.trim()
+      : "Failed to load posts. Please try again.";
+
+  toast(
+    <div className="relative flex items-center gap-3.5 pl-4 pr-4 py-3 font-sans overflow-hidden min-w-0 w-full">
+      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-rose-500 via-red-500 to-orange-500" />
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-rose-600 via-red-500 to-orange-500 text-white shadow-lg shadow-rose-500/35 ring-4 ring-rose-500/15">
+        <svg aria-hidden="true" className="h-4 w-4 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+        </svg>
+      </div>
+      <div className="flex flex-col min-w-0 flex-1">
+        <span className="text-[11px] font-black uppercase tracking-wider text-rose-700 leading-tight">
+          {title}
+        </span>
+        <p className="text-xs font-semibold text-slate-600 leading-snug mt-0.5 break-words">
+          {textToShow}
+        </p>
+      </div>
+    </div>,
+    {
+      ...toastConfig,
+      toastId,
+      className: "bg-white/95 backdrop-blur-xl border border-rose-300/90 rounded-2xl shadow-[0_20px_50px_rgba(225,29,72,0.18)] p-0 min-h-[56px]",
+      autoClose: 3600,
+    }
+  );
+};
+
 export {
   showLikeToast,
   showCommentToast,
@@ -556,6 +602,7 @@ export {
   showProfileUpdatedToast,
   showSuccessToast,
   showErrorToast,
+  showFeedErrorToast,
   showRateLimitToast,
   showSuccessToastForSignup,
   showErrorToastForSIgnup,
