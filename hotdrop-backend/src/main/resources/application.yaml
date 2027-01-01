@@ -44,8 +44,8 @@ spring:
       url: ${REDIS_URL:redis://${REDIS_HOST:localhost}:${REDIS_PORT:6379}}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      timeout: 10s
-      connect-timeout: 10s
+      timeout: ${REDIS_TIMEOUT:3s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:3s}
       lettuce:
         shutdown-timeout: 100ms
 

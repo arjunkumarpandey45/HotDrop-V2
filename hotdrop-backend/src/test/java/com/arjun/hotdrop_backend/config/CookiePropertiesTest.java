@@ -106,4 +106,20 @@ class CookiePropertiesTest {
         assertThat(twoArgs.getSameSite()).isEqualTo("None");
         assertThat(twoArgs.isSecure()).isTrue();
     }
+
+    @Test
+    @DisplayName("CookieUtils.resolveIsSecure applies one consistent rule across cookie properties and request scheme")
+    void testResolveIsSecureConsistency() {
+        org.springframework.mock.web.MockHttpServletRequest httpReq = new org.springframework.mock.web.MockHttpServletRequest();
+        httpReq.setSecure(false);
+        org.springframework.mock.web.MockHttpServletRequest httpsReq = new org.springframework.mock.web.MockHttpServletRequest();
+        httpsReq.setSecure(true);
+
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(new CookieProperties(false, "Lax"), httpReq)).isFalse();
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(new CookieProperties(false, "Lax"), httpsReq)).isTrue();
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(new CookieProperties(true, "Lax"), httpReq)).isTrue();
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(new CookieProperties(false, "None"), httpReq)).isTrue();
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(null, httpReq)).isFalse();
+        assertThat(com.arjun.hotdrop_backend.utils.CookieUtils.resolveIsSecure(null, httpsReq)).isTrue();
+    }
 }

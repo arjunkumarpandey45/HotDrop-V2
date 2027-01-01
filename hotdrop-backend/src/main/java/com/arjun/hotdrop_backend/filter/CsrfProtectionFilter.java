@@ -115,7 +115,7 @@ public class CsrfProtectionFilter extends OncePerRequestFilter {
         String existing = CookieUtils.extractCookie(request, CSRF_COOKIE_NAME);
         String token = (existing != null && !existing.isBlank()) ? existing : TokenHashUtils.generateSecureToken();
 
-        boolean secure = cookieProperties.isSecure() || (request != null && request.isSecure());
+        boolean secure = CookieUtils.resolveIsSecure(cookieProperties, request);
         ResponseCookie csrfCookie = ResponseCookie.from(CSRF_COOKIE_NAME, token)
                 .httpOnly(false)
                 .secure(secure)

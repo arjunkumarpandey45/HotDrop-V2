@@ -5,6 +5,7 @@ import com.arjun.hotdrop_backend.enums.AuthProvider;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfo;
 import com.arjun.hotdrop_backend.security.oauth2.user.OAuth2UserInfoFactory;
 import com.arjun.hotdrop_backend.service.OAuth2AccountService;
+import com.arjun.hotdrop_backend.utils.CookieUtils;
 import com.arjun.hotdrop_backend.utils.MaskUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -101,9 +102,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
 
             String token = oAuth2AccountService.createLinkToken(linkData);
 
-            boolean isSecure = (cookieProperties != null && cookieProperties.isSecure()) ||
-                    (request != null && request.isSecure()) ||
-                    (frontendUrl != null && frontendUrl.startsWith("https://"));
+            boolean isSecure = CookieUtils.resolveIsSecure(cookieProperties, request);
             String sameSite = cookieProperties != null ? cookieProperties.getSameSite() : "Lax";
             ResponseCookie linkCookie = ResponseCookie.from("oauth2_link_token", token)
                     .httpOnly(true)

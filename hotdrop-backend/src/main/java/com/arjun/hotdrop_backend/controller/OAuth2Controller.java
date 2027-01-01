@@ -59,9 +59,7 @@ public class OAuth2Controller {
     }
 
     private boolean isSecure(HttpServletRequest request) {
-        return (cookieProperties != null && cookieProperties.isSecure()) ||
-                (request != null && request.isSecure()) ||
-                (frontendUrl != null && frontendUrl.startsWith("https://"));
+        return CookieUtils.resolveIsSecure(cookieProperties, request);
     }
 
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
@@ -137,15 +135,14 @@ public class OAuth2Controller {
     }
 
     private ResponseEntity<LoginResponseDto> buildAuthResponse(AuthResultDto authResult, boolean secure) {
-        boolean effectiveSecure = secure || (cookieProperties != null && cookieProperties.isSecure());
         long accessMaxAge = jwtService != null ? jwtService.getJwtExpirationSeconds() : CookieUtils.DEFAULT_ACCESS_MAX_AGE_SECONDS;
         long refreshMaxAge = refreshTokenService != null ? refreshTokenService.getRefreshExpirationSeconds() : CookieUtils.DEFAULT_REFRESH_MAX_AGE_SECONDS;
 
         ResponseCookie accessCookie = CookieUtils.buildAccessTokenCookie(
-                authResult.getAccessToken(), accessMaxAge, effectiveSecure, cookieProperties);
+                authResult.getAccessToken(), accessMaxAge, secure, cookieProperties);
 
         ResponseCookie refreshCookie = CookieUtils.buildRefreshTokenCookie(
-                authResult.getRefreshToken(), refreshMaxAge, effectiveSecure, cookieProperties);
+                authResult.getRefreshToken(), refreshMaxAge, secure, cookieProperties);
 
         log.info("User {} logged in with OAuth.", authResult.getLoginResponse().getHotdropId());
 

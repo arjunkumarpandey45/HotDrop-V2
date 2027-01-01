@@ -82,9 +82,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository
     }
 
     private boolean isSecure(HttpServletRequest request) {
-        return (cookieProperties != null && cookieProperties.isSecure()) ||
-                (request != null && request.isSecure()) ||
-                (frontendUrl != null && frontendUrl.startsWith("https://"));
+        return CookieUtils.resolveIsSecure(cookieProperties, request);
     }
 
     @Override
