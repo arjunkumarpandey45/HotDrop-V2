@@ -2,6 +2,7 @@ package com.arjun.hotdrop_backend.controller;
 
 import com.arjun.hotdrop_backend.dto.EditPostDto;
 import com.arjun.hotdrop_backend.dto.LinkVerificationResponseDto;
+import com.arjun.hotdrop_backend.dto.PagedResponse;
 import com.arjun.hotdrop_backend.dto.PostResponseDto;
 import com.arjun.hotdrop_backend.error.AccountBannedException;
 import com.arjun.hotdrop_backend.error.GlobalExceptionHandler;
@@ -38,6 +39,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -255,5 +258,74 @@ class PostControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(postService);
+    }
+
+    @Test
+    @DisplayName("POST /posts/save-post/{postId} should save post for authenticated user and return 401 when unauthenticated")
+    void savePost_AuthAndSuccess() throws Exception {
+        UUID postId = UUID.randomUUID();
+
+        mockMvc.perform(post("/posts/save-post/{postId}", postId))
+                .andExpect(status().isUnauthorized());
+
+        authenticateAs("reader_dev");
+        PostResponseDto dto = PostResponseDto.builder().id(postId).isSaved(true).build();
+        when(postService.savePost(postId, "reader_dev")).thenReturn(dto);
+
+        mockMvc.perform(post("/posts/save-post/{postId}", postId)
+                        .principal(currentAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Post saved"))
+                .andExpect(jsonPath("$.data.saved").value(true));
+    }
+
+    @Test
+    @DisplayName("DELETE /posts/save-post/{postId} should unsave post and handle invalid UUID")
+    void unsavePost_SuccessAndInvalidUuid() throws Exception {
+        UUID postId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/posts/save-post/{postId}", postId))
+                .andExpect(status().isUnauthorized());
+
+        authenticateAs("reader_dev");
+        PostResponseDto dto = PostResponseDto.builder().id(postId).isSaved(false).build();
+        when(postService.unsavePost(postId, "reader_dev")).thenReturn(dto);
+
+        mockMvc.perform(delete("/posts/save-post/{postId}", postId)
+                        .principal(currentAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Post removed from saved"))
+                .andExpect(jsonPath("$.data.saved").value(false));
+
+        mockMvc.perform(delete("/posts/save-post/{postId}", "bad-id")
+                        .principal(currentAuth))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("GET /posts/saved should require auth and return authenticated user's saved posts")
+    void getSavedPosts_AuthAndSuccess() throws Exception {
+        mockMvc.perform(get("/posts/saved"))
+                .andExpect(status().isUnauthorized());
+
+        authenticateAs("reader_dev");
+        PostResponseDto dto = PostResponseDto.builder().id(UUID.randomUUID()).isSaved(true).build();
+        PagedResponse<PostResponseDto> paged = PagedResponse.<PostResponseDto>builder()
+                .content(List.of(dto))
+                .pageNumber(0)
+                .pageSize(10)
+                .totalElements(1)
+                .totalPages(1)
+                .isLastPage(true)
+                .build();
+        when(postService.getSavedPosts("reader_dev", 0, 10)).thenReturn(paged);
+
+        mockMvc.perform(get("/posts/saved")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .principal(currentAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Saved posts fetched"))
+                .andExpect(jsonPath("$.data.content[0].saved").value(true));
     }
 }

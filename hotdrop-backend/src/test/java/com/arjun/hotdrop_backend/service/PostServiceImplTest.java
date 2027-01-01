@@ -48,6 +48,8 @@ class PostServiceImplTest {
     @Mock
     private LikeRepo likeRepo;
     @Mock
+    private SavedPostRepo savedPostRepo;
+    @Mock
     private UserRepo userRepo;
     @Mock
     private PostRepo postRepo;
@@ -330,7 +332,7 @@ class PostServiceImplTest {
             });
 
             PostResponseDto mockResponseDto = new PostResponseDto();
-            when(postMapper.toResponseDto(any(Post.class), eq(false), any())).thenReturn(mockResponseDto);
+            when(postMapper.toResponseDto(any(Post.class), eq(false), eq(false), any())).thenReturn(mockResponseDto);
 
             TransactionSynchronizationManager.initSynchronization();
             try {
@@ -398,7 +400,7 @@ class PostServiceImplTest {
                 p.setId(UUID.randomUUID());
                 return p;
             });
-            when(postMapper.toResponseDto(any(Post.class), eq(false), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), eq(false), eq(false), any())).thenReturn(new PostResponseDto());
 
             TransactionSynchronizationManager.initSynchronization();
             try {
@@ -675,7 +677,7 @@ class PostServiceImplTest {
         void getPostByPostId_Found_ReturnsDto() {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             PostResponseDto mockDto = new PostResponseDto();
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any())).thenReturn(mockDto);
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.getPostByPostId(samplePostId);
             assertThat(result).isNotNull();
@@ -717,7 +719,7 @@ class PostServiceImplTest {
         void getPostByShareUrl_Success() {
             when(postRepo.findByShareUrl("awesome-project-12345")).thenReturn(Optional.of(samplePost));
             PostResponseDto mockDto = new PostResponseDto();
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any())).thenReturn(mockDto);
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.getPostByShareUrl("awesome-project-12345", "guest");
 
@@ -770,9 +772,9 @@ class PostServiceImplTest {
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 2L}));
             when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId, post2Id)))
                     .thenReturn(Collections.singletonList(new Object[]{post2Id, 1L}));
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any()))
                     .thenReturn(PostResponseDto.builder().id(samplePostId).likeCount(5).commentCount(3).build());
-            when(postMapper.toResponseDto(eq(post2), eq(false), any()))
+            when(postMapper.toResponseDto(eq(post2), eq(false), eq(false), any()))
                     .thenReturn(PostResponseDto.builder().id(post2Id).likeCount(7).commentCount(4).build());
             when(postMapper.toPostListResponseDto(anyList(), eq(0), eq(2), eq(2L), eq(1), eq(true)))
                     .thenAnswer(inv -> PostListResponseDto.builder()
@@ -819,7 +821,7 @@ class PostServiceImplTest {
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 3L}));
             when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any()))
                     .thenReturn(PostResponseDto.builder().id(samplePostId).likeCount(5).commentCount(2).build());
 
             PagedResponse<PostResponseDto> pagedRes = postService.getPostsByUserIdPaged(postOwner.getId(), 0, 10, "guest");
@@ -840,7 +842,7 @@ class PostServiceImplTest {
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 4L}));
             when(commentRepo.countActiveCommentsByPostIds(List.of(samplePostId)))
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 2L}));
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any()))
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any()))
                     .thenAnswer(inv -> PostResponseDto.builder().id(samplePostId).likeCount(10).commentCount(8).build());
 
             PostResponseDto detailDto = postService.getPostByPostId(samplePostId);
@@ -872,7 +874,7 @@ class PostServiceImplTest {
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
 
             PostResponseDto mockDto = PostResponseDto.builder().likeCount(99).commentCount(99).build();
-            when(postMapper.toResponseDto(eq(samplePost), eq(true), any())).thenReturn(mockDto);
+            when(postMapper.toResponseDto(eq(samplePost), eq(true), eq(false), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.toggleLike(samplePostId, "regular_dev");
 
@@ -907,7 +909,7 @@ class PostServiceImplTest {
                     .thenReturn(Collections.singletonList(new Object[]{samplePostId, 1L}));
 
             PostResponseDto mockDto = PostResponseDto.builder().likeCount(99).commentCount(99).build();
-            when(postMapper.toResponseDto(eq(samplePost), eq(false), any())).thenReturn(mockDto);
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any())).thenReturn(mockDto);
 
             PostResponseDto result = postService.toggleLike(samplePostId, "regular_dev");
 
@@ -1205,7 +1207,7 @@ class PostServiceImplTest {
 
             EditPostDto clearTagsDto = EditPostDto.builder().tags("").build();
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             postService.editPost(samplePostId, clearTagsDto, null, "owner_dev");
             assertThat(samplePost.getTags()).isEmpty();
@@ -1267,7 +1269,7 @@ class PostServiceImplTest {
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
             when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder()
                     .title("  Updated App Title  ")
@@ -1315,7 +1317,7 @@ class PostServiceImplTest {
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
             when(redisTemplate.hasKey("verified_link:owner_dev:https://coolproject.com")).thenReturn(false);
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder()
                     .title("New Title Only")
@@ -1340,7 +1342,7 @@ class PostServiceImplTest {
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
             when(redisTemplate.hasKey(expectedKey)).thenReturn(true);
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder().projectUrl("https://coolproject.com").build();
 
@@ -1364,7 +1366,7 @@ class PostServiceImplTest {
                     "publicId", "pub_img3"
             ));
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder()
                     .keepImageUrls(List.of(existingImg1.getUrl()))
@@ -1387,7 +1389,7 @@ class PostServiceImplTest {
             when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
             when(userRepo.findByHotdropId("owner_dev")).thenReturn(Optional.of(postOwner));
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder()
                     .removeImageUrls(List.of(existingImg1.getUrl()))
@@ -1415,7 +1417,7 @@ class PostServiceImplTest {
                     "publicId", "pub_replaced"
             ));
             when(postRepo.save(any(Post.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), any())).thenReturn(new PostResponseDto());
+            when(postMapper.toResponseDto(any(Post.class), anyBoolean(), anyBoolean(), any())).thenReturn(new PostResponseDto());
 
             EditPostDto dto = EditPostDto.builder().replaceImages(true).build();
 
@@ -1567,6 +1569,105 @@ class PostServiceImplTest {
             } finally {
                 TransactionSynchronizationManager.clearSynchronization();
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Saved Post Tests")
+    class SavedPostTests {
+
+        @Test
+        @DisplayName("savePost should save idempotently via insertIfAbsent and return saved=true")
+        void savePost_SuccessAndDuplicateSafe() {
+            PostResponseDto dto = PostResponseDto.builder().id(samplePostId).isSaved(true).build();
+            when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(savedPostRepo.insertIfAbsent(any(UUID.class), eq(regularUser.getId()), eq(samplePostId), any()))
+                    .thenReturn(1)
+                    .thenReturn(0);
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(true), any())).thenReturn(dto);
+
+            PostResponseDto first = postService.savePost(samplePostId, "regular_dev");
+            PostResponseDto second = postService.savePost(samplePostId, "regular_dev");
+
+            assertThat(first.isSaved()).isTrue();
+            assertThat(second.isSaved()).isTrue();
+            verify(savedPostRepo, times(2)).insertIfAbsent(any(UUID.class), eq(regularUser.getId()), eq(samplePostId), any());
+        }
+
+        @Test
+        @DisplayName("savePost should reject missing post, banned author, and banned user")
+        void savePost_ErrorCases() {
+            when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> postService.savePost(samplePostId, "regular_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Post not found");
+
+            postOwner.setBanned(true);
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            assertThatThrownBy(() -> postService.savePost(samplePostId, "regular_dev"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            postOwner.setBanned(false);
+
+            regularUser.setBanned(true);
+            assertThatThrownBy(() -> postService.savePost(samplePostId, "regular_dev"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("banned");
+            regularUser.setBanned(false);
+        }
+
+        @Test
+        @DisplayName("unsavePost should delete link and return saved=false, or null if post was deleted")
+        void unsavePost_ExistingAndDeletedPost() {
+            PostResponseDto dto = PostResponseDto.builder().id(samplePostId).isSaved(false).build();
+            when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.of(samplePost));
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(false), any())).thenReturn(dto);
+
+            PostResponseDto result = postService.unsavePost(samplePostId, "regular_dev");
+            assertThat(result).isNotNull();
+            assertThat(result.isSaved()).isFalse();
+            verify(savedPostRepo).deleteByUserIdAndPostId(regularUser.getId(), samplePostId);
+
+            when(postRepo.findById(samplePostId)).thenReturn(Optional.empty());
+            PostResponseDto deletedResult = postService.unsavePost(samplePostId, "regular_dev");
+            assertThat(deletedResult).isNull();
+        }
+
+        @Test
+        @DisplayName("getSavedPosts should return only the authenticated user's saved posts with isSaved=true")
+        void getSavedPosts_Success() {
+            SavedPost savedPost = SavedPost.builder()
+                    .id(UUID.randomUUID())
+                    .user(regularUser)
+                    .post(samplePost)
+                    .build();
+            Page<SavedPost> page = new PageImpl<>(List.of(savedPost), PageRequest.of(0, 10), 1);
+            PostResponseDto dto = PostResponseDto.builder().id(samplePostId).isSaved(true).build();
+
+            when(userRepo.findByHotdropId("regular_dev")).thenReturn(Optional.of(regularUser));
+            when(savedPostRepo.findActiveByUserOrderByCreatedAtDesc(eq(regularUser), any(Pageable.class))).thenReturn(page);
+            when(postMapper.toResponseDto(eq(samplePost), eq(false), eq(true), any())).thenReturn(dto);
+
+            PagedResponse<PostResponseDto> result = postService.getSavedPosts("regular_dev", 0, 10);
+
+            assertThat(result.getContent()).hasSize(1);
+            assertThat(result.getContent().get(0).isSaved()).isTrue();
+            assertThat(result.getTotalElements()).isEqualTo(1L);
+            verify(savedPostRepo).findActiveByUserOrderByCreatedAtDesc(eq(regularUser), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("getSavedPosts should reject invalid page or size")
+        void getSavedPosts_InvalidPagination() {
+            assertThatThrownBy(() -> postService.getSavedPosts("regular_dev", -1, 10))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> postService.getSavedPosts("regular_dev", 0, 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> postService.getSavedPosts("regular_dev", 0, 51))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

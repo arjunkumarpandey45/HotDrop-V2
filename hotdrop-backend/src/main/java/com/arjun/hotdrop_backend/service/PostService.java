@@ -14,6 +14,9 @@ public interface PostService {
     PostListResponseDto getAllPostsCompiledFeed(int page, int size, String sortBy, String direction, String search, String currentHotdropId);
     PostResponseDto getPostByPostId(UUID postId);
     PostResponseDto toggleLike(UUID postId, String hotdropId);
+    PostResponseDto savePost(UUID postId, String hotdropId);
+    PostResponseDto unsavePost(UUID postId, String hotdropId);
+    PagedResponse<PostResponseDto> getSavedPosts(String hotdropId, int page, int size);
     CommentResponseDto addCommentToPost(UUID postId, String hotdropId, String text);
     void deleteComment(UUID commentId, String hotdropId);
     PagedResponse<PostResponseDto> getPostsByUserIdPaged(UUID userId, int page, int size, String currentHotdropId);

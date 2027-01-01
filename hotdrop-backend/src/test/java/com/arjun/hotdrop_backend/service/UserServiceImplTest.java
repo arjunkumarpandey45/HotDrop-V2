@@ -52,6 +52,8 @@ class UserServiceImplTest {
     @Mock
     private LikeRepo likeRepo;
     @Mock
+    private SavedPostRepo savedPostRepo;
+    @Mock
     private UserImageHistoryRepo userImageHistoryRepo;
     @Mock
     private RedisEvictionHelper redisEvictionHelper;
@@ -543,7 +545,7 @@ class UserServiceImplTest {
             PostResponseDto.UserSummaryDto creatorDto = new PostResponseDto.UserSummaryDto();
             when(postMapper.toUserSummaryDto(sampleUser)).thenReturn(creatorDto);
             PostResponseDto postDto = new PostResponseDto();
-            when(postMapper.toResponseDto(post, true, creatorDto)).thenReturn(postDto);
+            when(postMapper.toResponseDto(post, true, false, creatorDto)).thenReturn(postDto);
 
             MeResponseDto mockMeResponse = new MeResponseDto();
             when(userMapper.toMeResponseDto(userDto, List.of(postDto))).thenReturn(mockMeResponse);

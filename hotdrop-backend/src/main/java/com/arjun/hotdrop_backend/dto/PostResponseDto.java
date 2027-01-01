@@ -36,6 +36,7 @@ public class PostResponseDto {
     private String shareUrl;
     private boolean isLinkDead;
     private boolean isLiked;
+    private boolean isSaved;
     private int likeCount;
     private int commentCount;
     private int shareCount;

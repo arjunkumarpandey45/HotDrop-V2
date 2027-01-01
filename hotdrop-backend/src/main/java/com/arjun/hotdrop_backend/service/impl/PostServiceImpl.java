@@ -46,6 +46,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 @Slf4j
 public class PostServiceImpl implements PostService {
     private final LikeRepo likeRepo;
+    private final SavedPostRepo savedPostRepo;
     private final UserRepo userRepo;
     private final PostRepo postRepo;
     private final CloudinaryService cloudinaryService;
@@ -91,33 +92,51 @@ public class PostServiceImpl implements PostService {
         return url;
     }
     private PostResponseDto mapToPostResponseDto(Post post, String viewerId) {
-        return mapToPostResponseDto(post, viewerId, null);
+        return mapToPostResponseDto(post, viewerId, null, null);
     }
 
     private PostResponseDto mapToPostResponseDto(Post post, String viewerId, Boolean knownIsLiked) {
+        return mapToPostResponseDto(post, viewerId, knownIsLiked, null);
+    }
+
+    private PostResponseDto mapToPostResponseDto(Post post, String viewerId, Boolean knownIsLiked, Boolean knownIsSaved) {
+        User currentUser = null;
+        if ((knownIsLiked == null || knownIsSaved == null) && viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
+            currentUser = userRepo.findByHotdropId(viewerId).orElse(null);
+        }
+
         boolean isLiked;
         if (knownIsLiked != null) {
             isLiked = knownIsLiked;
         } else {
-            isLiked = false;
-            if (viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
-                User currentUser = userRepo.findByHotdropId(viewerId).orElse(null);
-                if (currentUser != null) {
-                    isLiked = likeRepo.existsByUserAndPost(currentUser, post);
-                }
-            }
+            isLiked = currentUser != null && likeRepo.existsByUserAndPost(currentUser, post);
         }
+
+        boolean isSaved;
+        if (knownIsSaved != null) {
+            isSaved = knownIsSaved;
+        } else if (currentUser != null) {
+            Set<UUID> savedIds = savedPostRepo.findSavedPostIdsByUserIdAndPostIds(currentUser.getId(), List.of(post.getId()));
+            isSaved = savedIds != null && savedIds.contains(post.getId());
+        } else {
+            isSaved = false;
+        }
+
         List<UUID> postIds = List.of(post.getId());
         Map<UUID, Long> activeLikeCounts = fetchActiveLikeCounts(postIds);
         Map<UUID, Long> activeCommentCounts = fetchActiveCommentCounts(postIds);
 
         PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(post.getUser());
-        PostResponseDto dto = postMapper.toResponseDto(post, isLiked, creator);
+        PostResponseDto dto = postMapper.toResponseDto(post, isLiked, isSaved, creator);
         applyActiveCounts(dto, post.getId(), activeLikeCounts, activeCommentCounts);
         return dto;
     }
 
     private List<PostResponseDto> mapToPostResponseDtos(List<Post> posts, String viewerId) {
+        return mapToPostResponseDtos(posts, viewerId, null);
+    }
+
+    private List<PostResponseDto> mapToPostResponseDtos(List<Post> posts, String viewerId, Boolean knownIsSaved) {
         if (posts == null || posts.isEmpty()) {
             return Collections.emptyList();
         }
@@ -126,21 +145,30 @@ public class PostServiceImpl implements PostService {
         Map<UUID, Long> activeCommentCounts = fetchActiveCommentCounts(postIds);
 
         Set<UUID> likedPostIds = Collections.emptySet();
+        Set<UUID> savedPostIds = Collections.emptySet();
         if (viewerId != null && !viewerId.equalsIgnoreCase("guest")) {
             User currentUser = userRepo.findByHotdropId(viewerId).orElse(null);
             if (currentUser != null) {
-                Set<UUID> fetched = likeRepo.findLikedPostIdsByUserIdAndPostIds(currentUser.getId(), postIds);
-                if (fetched != null) {
-                    likedPostIds = fetched;
+                Set<UUID> fetchedLikes = likeRepo.findLikedPostIdsByUserIdAndPostIds(currentUser.getId(), postIds);
+                if (fetchedLikes != null) {
+                    likedPostIds = fetchedLikes;
+                }
+                if (knownIsSaved == null) {
+                    Set<UUID> fetchedSaved = savedPostRepo.findSavedPostIdsByUserIdAndPostIds(currentUser.getId(), postIds);
+                    if (fetchedSaved != null) {
+                        savedPostIds = fetchedSaved;
+                    }
                 }
             }
         }
 
         final Set<UUID> resolvedLikedPostIds = likedPostIds;
+        final Set<UUID> resolvedSavedPostIds = savedPostIds;
         return posts.stream().map(post -> {
             boolean isLiked = resolvedLikedPostIds.contains(post.getId());
+            boolean isSaved = knownIsSaved != null ? knownIsSaved : resolvedSavedPostIds.contains(post.getId());
             PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(post.getUser());
-            PostResponseDto dto = postMapper.toResponseDto(post, isLiked, creator);
+            PostResponseDto dto = postMapper.toResponseDto(post, isLiked, isSaved, creator);
             applyActiveCounts(dto, post.getId(), activeLikeCounts, activeCommentCounts);
             return dto;
         }).toList();
@@ -1032,6 +1060,95 @@ public class PostServiceImpl implements PostService {
             redisEvictionHelper.evictEntireCache("compiledFeed");
         });
         return mapToPostResponseDto(post, hotdropId, likedNow);
+    }
+
+    @Override
+    @Transactional
+    public PostResponseDto savePost(UUID postId, String hotdropId) {
+        if (postId == null) {
+            throw new IllegalArgumentException("Post ID is required.");
+        }
+        if (hotdropId == null || hotdropId.isBlank()) {
+            throw new AccessDeniedException("Please sign in to save posts.");
+        }
+
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new AccessDeniedException("User not found."));
+
+        if (user.isBanned()) {
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
+        Post post = postRepo.findById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Post not found."));
+
+        if (post.getUser() != null && post.getUser().isBanned()) {
+            throw new ResourceNotFoundException("Post not found.");
+        }
+
+        savedPostRepo.insertIfAbsent(UUID.randomUUID(), user.getId(), post.getId(), TimeConfig.nowIst());
+
+        runAfterCommit(() -> evictPostCaches(post, false));
+        return mapToPostResponseDto(post, hotdropId, null, true);
+    }
+
+    @Override
+    @Transactional
+    public PostResponseDto unsavePost(UUID postId, String hotdropId) {
+        if (postId == null) {
+            throw new IllegalArgumentException("Post ID is required.");
+        }
+        if (hotdropId == null || hotdropId.isBlank()) {
+            throw new AccessDeniedException("Please sign in to update saved posts.");
+        }
+
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new AccessDeniedException("User not found."));
+
+        if (user.isBanned()) {
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
+        savedPostRepo.deleteByUserIdAndPostId(user.getId(), postId);
+
+        Optional<Post> postOpt = postRepo.findById(postId);
+        if (postOpt.isEmpty()) {
+            return null;
+        }
+
+        Post post = postOpt.get();
+        runAfterCommit(() -> evictPostCaches(post, false));
+        return mapToPostResponseDto(post, hotdropId, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<PostResponseDto> getSavedPosts(String hotdropId, int page, int size) {
+        if (hotdropId == null || hotdropId.isBlank()) {
+            throw new AccessDeniedException("Please sign in to view saved posts.");
+        }
+        if (page < 0) {
+            throw new IllegalArgumentException("Page must not be negative.");
+        }
+        if (size < 1 || size > 50) {
+            throw new IllegalArgumentException("Page size must be between 1 and 50.");
+        }
+
+        User user = userRepo.findByHotdropId(hotdropId)
+                .orElseThrow(() -> new AccessDeniedException("User not found."));
+
+        if (user.isBanned()) {
+            throw new IllegalStateException("Your account has been banned.");
+        }
+
+        Pageable pageable = PageRequest.of(page, size);
+        Page<SavedPost> savedPage = savedPostRepo.findActiveByUserOrderByCreatedAtDesc(user, pageable);
+        List<Post> posts = savedPage.getContent().stream()
+                .map(SavedPost::getPost)
+                .toList();
+
+        List<PostResponseDto> dtos = mapToPostResponseDtos(posts, hotdropId, true);
+        return PagedResponse.from(savedPage, dtos);
     }
 
     @Override

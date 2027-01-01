@@ -122,6 +122,7 @@ class SsrfIntegrationTest {
 
         postService = new PostServiceImpl(
                 likeRepo,
+                mock(com.arjun.hotdrop_backend.repository.SavedPostRepo.class),
                 userRepo,
                 postRepo,
                 cloudinaryService,

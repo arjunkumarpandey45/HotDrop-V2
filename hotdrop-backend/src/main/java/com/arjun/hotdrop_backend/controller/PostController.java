@@ -204,6 +204,58 @@ public class PostController {
                 updatedPost
         );
     }
+
+    @RateLimited(capacity = 30, refillTokens = 30, refillDurationSeconds = 60)
+    @PostMapping("/save-post/{postId}")
+    public ResponseEntity<ApiResponse<PostResponseDto>> savePost(
+            @PathVariable UUID postId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "Please sign in to continue.", null);
+        }
+
+        PostResponseDto updatedPost = postService.savePost(postId, userDetails.getUsername());
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "Post saved",
+                updatedPost
+        );
+    }
+
+    @RateLimited(capacity = 30, refillTokens = 30, refillDurationSeconds = 60)
+    @DeleteMapping("/save-post/{postId}")
+    public ResponseEntity<ApiResponse<PostResponseDto>> unsavePost(
+            @PathVariable UUID postId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "Please sign in to continue.", null);
+        }
+
+        PostResponseDto updatedPost = postService.unsavePost(postId, userDetails.getUsername());
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "Post removed from saved",
+                updatedPost
+        );
+    }
+
+    @RateLimited(capacity = 60, refillTokens = 60, refillDurationSeconds = 60)
+    @GetMapping("/saved")
+    public ResponseEntity<ApiResponse<PagedResponse<PostResponseDto>>> getSavedPosts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseHandler.generateResponse(HttpStatus.UNAUTHORIZED, "Please sign in to continue.", null);
+        }
+
+        PagedResponse<PostResponseDto> savedPosts = postService.getSavedPosts(userDetails.getUsername(), page, size);
+        return ResponseHandler.generateResponse(
+                HttpStatus.OK,
+                "Saved posts fetched",
+                savedPosts
+        );
+    }
     @RateLimited(capacity = 10, refillTokens = 10, refillDurationSeconds = 60)
     @PostMapping("/comment-to-post/{postId}")
     public ResponseEntity<ApiResponse<CommentResponseDto>> comment(

@@ -17,6 +17,10 @@ public class PostMapper {
     }
 
     public PostResponseDto toResponseDto(Post post, boolean isLiked, PostResponseDto.UserSummaryDto creator) {
+        return toResponseDto(post, isLiked, false, creator);
+    }
+
+    public PostResponseDto toResponseDto(Post post, boolean isLiked, boolean isSaved, PostResponseDto.UserSummaryDto creator) {
         if (post == null) return null;
 
         List<String> imageUrls = new ArrayList<>();
@@ -33,6 +37,7 @@ public class PostMapper {
                 .projectUrl(post.getProjectUrl())
                 .shareUrl(post.getShareUrl())
                 .isLiked(isLiked)
+                .isSaved(isSaved)
                 .likeCount(post.getLikeCount())
                 .commentCount(post.getCommentCount())
                 .shareCount(post.getShareCount())

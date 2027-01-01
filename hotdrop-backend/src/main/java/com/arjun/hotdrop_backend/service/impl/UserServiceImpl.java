@@ -41,6 +41,7 @@ public class UserServiceImpl implements UserService {
     private final PostMapper postMapper;
     private final NotificationService notificationService;
     private final LikeRepo likeRepo;
+    private final SavedPostRepo savedPostRepo;
     private final UserImageHistoryRepo userImageHistoryRepo;
     private final RedisEvictionHelper redisEvictionHelper;
 
@@ -409,10 +410,14 @@ public class UserServiceImpl implements UserService {
          Set<UUID> likedPostIds = postIds.isEmpty()
                 ? Collections.emptySet()
                 : likeRepo.findLikedPostIdsByUserIdAndPostIds(user.getId(), postIds);
+         Set<UUID> savedPostIds = postIds.isEmpty()
+                ? Collections.emptySet()
+                : savedPostRepo.findSavedPostIdsByUserIdAndPostIds(user.getId(), postIds);
         PostResponseDto.UserSummaryDto creator = postMapper.toUserSummaryDto(user);
         List<PostResponseDto> postDtos = userPosts.stream().map(post -> {
-            boolean isLiked = likedPostIds.contains(post.getId());
-            return postMapper.toResponseDto(post, isLiked, creator);
+            boolean isLiked = likedPostIds != null && likedPostIds.contains(post.getId());
+            boolean isSaved = savedPostIds != null && savedPostIds.contains(post.getId());
+            return postMapper.toResponseDto(post, isLiked, isSaved, creator);
         }).toList();
 
         log.info("Loaded account details for user {} with {} posts", MaskUtils.maskIdentifier(user.getHotdropId()), postDtos.size());
