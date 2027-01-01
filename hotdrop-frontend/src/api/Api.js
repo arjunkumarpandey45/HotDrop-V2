@@ -7,7 +7,34 @@ const URL = rawBackendUrl.endsWith("/") ? rawBackendUrl.slice(0, -1) : rawBacken
 export const SESSION_HINT_KEY = "hotdrop_has_session";
 const AUTH_SYNC_CHANNEL = "hotdrop_auth_sync";
 const REFRESH_LOCK_NAME = "hotdrop_refresh_lock";
+const REFRESH_TIMEOUT_MS = 60000;
+const REFRESH_RETRY_COOLDOWN_MS = 5000;
+const LAST_REFRESH_SUCCESS_KEY = "hotdrop_last_refresh_at";
+const LAST_REFRESH_FAILURE_KEY = "hotdrop_last_refresh_fail_at";
 const MUTATING_METHODS = new Set(["post", "put", "patch", "delete"]);
+
+function readStoredTimestamp(key) {
+  if (typeof localStorage === "undefined") return 0;
+  try {
+    const val = Number(localStorage.getItem(key));
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredTimestamp(key, value) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    if (value > 0) {
+      localStorage.setItem(key, String(value));
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore restricted storage mode
+  }
+}
 
 export function setSessionHint(active) {
   if (typeof localStorage === "undefined") return;
@@ -43,6 +70,7 @@ let failedQueue = [];
 let csrfToken = null;
 let csrfPromise = null;
 let lastRefreshSuccessAt = 0;
+let lastRefreshFailureAt = 0;
 
 let authChannel = null;
 if (typeof BroadcastChannel !== "undefined") {
@@ -52,8 +80,13 @@ if (typeof BroadcastChannel !== "undefined") {
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "REFRESH_SUCCESS" && typeof msg.ts === "number") {
       lastRefreshSuccessAt = Math.max(lastRefreshSuccessAt, msg.ts);
+      lastRefreshFailureAt = 0;
+    } else if (msg.type === "REFRESH_FAILURE" && typeof msg.ts === "number") {
+      lastRefreshFailureAt = Math.max(lastRefreshFailureAt, msg.ts);
     } else if (msg.type === "LOGOUT" || msg.type === "SESSION_EXPIRED") {
       csrfToken = null;
+      lastRefreshSuccessAt = 0;
+      lastRefreshFailureAt = 0;
       setSessionHint(false);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("hotdrop:session-expired"));
@@ -100,13 +133,50 @@ const ensureCsrfToken = async () => {
 
 const executeRefreshWithCrossTabCoordination = async (failedAt) => {
   const runRefresh = async () => {
-    if (lastRefreshSuccessAt >= failedAt - 500) {
+    const latestSuccess = Math.max(lastRefreshSuccessAt, readStoredTimestamp(LAST_REFRESH_SUCCESS_KEY));
+    if (latestSuccess >= failedAt - 500) {
+      lastRefreshSuccessAt = latestSuccess;
       return { coordinatedByAnotherTab: true };
     }
-    const res = await API.post("/auth/refresh");
-    lastRefreshSuccessAt = Date.now();
-    authChannel?.postMessage({ type: "REFRESH_SUCCESS", ts: lastRefreshSuccessAt });
-    return res;
+
+    const latestFailure = Math.max(lastRefreshFailureAt, readStoredTimestamp(LAST_REFRESH_FAILURE_KEY));
+    if (latestFailure > 0 && Date.now() - latestFailure < REFRESH_RETRY_COOLDOWN_MS) {
+      const cooldownErr = new Error("Session refresh temporarily delayed; retry shortly.");
+      cooldownErr.code = "REFRESH_COOLDOWN";
+      cooldownErr.config = { url: "/auth/refresh" };
+      throw cooldownErr;
+    }
+
+    try {
+      const res = await API.post("/auth/refresh", undefined, {
+        timeout: REFRESH_TIMEOUT_MS,
+      });
+      const ts = Date.now();
+      lastRefreshSuccessAt = ts;
+      lastRefreshFailureAt = 0;
+      writeStoredTimestamp(LAST_REFRESH_SUCCESS_KEY, ts);
+      writeStoredTimestamp(LAST_REFRESH_FAILURE_KEY, 0);
+      authChannel?.postMessage({ type: "REFRESH_SUCCESS", ts });
+      return res;
+    } catch (err) {
+      const status = err?.response?.status;
+      const errData = err?.response?.data;
+      const errMsg =
+        typeof errData === "string"
+          ? errData
+          : errData?.message || errData?.error || "";
+      const isBanned =
+        errData?.errorCode === "ACCOUNT_BANNED" ||
+        errData?.error === "account_banned" ||
+        (status === 403 && typeof errMsg === "string" && errMsg.toLowerCase().includes("banned"));
+      if (status !== 401 && !isBanned) {
+        const ts = Date.now();
+        lastRefreshFailureAt = ts;
+        writeStoredTimestamp(LAST_REFRESH_FAILURE_KEY, ts);
+        authChannel?.postMessage({ type: "REFRESH_FAILURE", ts });
+      }
+      throw err;
+    }
   };
 
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
@@ -128,6 +198,11 @@ API.interceptors.request.use(
       if (token) {
         config.headers = config.headers || {};
         config.headers["X-XSRF-TOKEN"] = token;
+      } else if (requestUrl.includes("/auth/refresh")) {
+        const csrfErr = new Error("Unable to fetch CSRF token for session refresh.");
+        csrfErr.code = "CSRF_TOKEN_UNAVAILABLE";
+        csrfErr.config = config;
+        return Promise.reject(csrfErr);
       }
     }
     return config;
@@ -157,6 +232,11 @@ API.interceptors.response.use(
         errorMsg.toLowerCase().includes("banned"));
 
     if (isBannedResponse) {
+      csrfToken = null;
+      lastRefreshSuccessAt = 0;
+      lastRefreshFailureAt = 0;
+      writeStoredTimestamp(LAST_REFRESH_SUCCESS_KEY, 0);
+      writeStoredTimestamp(LAST_REFRESH_FAILURE_KEY, 0);
       setSessionHint(false);
       showBannedToast();
       if (typeof window !== "undefined") {
@@ -195,7 +275,13 @@ API.interceptors.response.use(
     ) {
       originalRequest._csrfRetry = true;
       csrfToken = null;
-      await ensureCsrfToken().catch(() => null);
+      const freshToken = await ensureCsrfToken().catch(() => null);
+      if (!freshToken && originalRequest.url?.includes("/auth/refresh")) {
+        const csrfErr = new Error("Unable to fetch CSRF token for session refresh.");
+        csrfErr.code = "CSRF_TOKEN_UNAVAILABLE";
+        csrfErr.config = originalRequest;
+        throw csrfErr;
+      }
       return API(originalRequest);
     }
 
@@ -260,15 +346,15 @@ API.interceptors.response.use(
 
         return API(originalRequest);
       } catch (refreshError) {
-        console.warn("Refresh token expired or invalid.");
+        console.warn("Refresh token request failed:", refreshError?.response?.status || refreshError?.code || refreshError?.message);
         isRefreshing = false;
         processQueue(refreshError, null);
         const refreshStatus = refreshError.response?.status;
-        if (
-          refreshStatus === 401 ||
-          refreshStatus === 400 ||
-          refreshStatus === 403
-        ) {
+        if (refreshStatus === 401) {
+          lastRefreshSuccessAt = 0;
+          lastRefreshFailureAt = 0;
+          writeStoredTimestamp(LAST_REFRESH_SUCCESS_KEY, 0);
+          writeStoredTimestamp(LAST_REFRESH_FAILURE_KEY, 0);
           setSessionHint(false);
           authChannel?.postMessage({ type: "SESSION_EXPIRED" });
           if (typeof window !== "undefined") {
@@ -288,6 +374,10 @@ API.interceptors.response.use(
 API._authUtils = {
   broadcastLogout: () => {
     csrfToken = null;
+    lastRefreshSuccessAt = 0;
+    lastRefreshFailureAt = 0;
+    writeStoredTimestamp(LAST_REFRESH_SUCCESS_KEY, 0);
+    writeStoredTimestamp(LAST_REFRESH_FAILURE_KEY, 0);
     setSessionHint(false);
     authChannel?.postMessage({ type: "LOGOUT" });
   },

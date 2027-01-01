@@ -219,15 +219,40 @@ export const useAuthStore = create((set, get) => ({
             hasInitializedAuth: true,
           });
         } else {
-          throw new Error("Invalid User Payload received");
+          const payloadError = new Error("Invalid User Payload received");
+          payloadError.isInvalidAuthPayload = true;
+          throw payloadError;
         }
       } catch (error) {
         console.warn("User is not logged in. Continuing as guest:", error?.message);
         const status = error?.response?.status;
-        if (force && get().isLoggedIn && get().user?.id && status !== 401 && status !== 403) {
-          set({ isCheckingAuth: false, hasInitializedAuth: true });
+        const errorData = error?.response?.data;
+        const errorMsg =
+          typeof errorData === "string"
+            ? errorData
+            : errorData?.message || errorData?.error || "";
+        const isBannedError =
+          errorData?.errorCode === "ACCOUNT_BANNED" ||
+          errorData?.error === "account_banned" ||
+          (status === 403 &&
+            typeof errorMsg === "string" &&
+            errorMsg.toLowerCase().includes("banned"));
+        const isFromRefresh = Boolean(error?.config?.url?.includes("/auth/refresh"));
+        const isAuthRejection =
+          status === 401 ||
+          isBannedError ||
+          (status === 403 && !isFromRefresh) ||
+          error?.isInvalidAuthPayload === true;
+
+        if (!isAuthRejection) {
+          if (get().isLoggedIn && get().user?.id) {
+            set({ isCheckingAuth: false, hasInitializedAuth: true });
+          } else {
+            set({ isCheckingAuth: false, hasInitializedAuth: false });
+          }
           return;
         }
+
         setSessionHint(false);
         set({
           user: null,
