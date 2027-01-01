@@ -14,7 +14,7 @@ import PostSkeleton from "../../components/common/PostSkeleton";
 import QuickTopicBar from "../../components/common/QuickTopicBar";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import TechFilterModal from "../../components/modals/TechFilterModal";
-import { showErrorToast, showFeedErrorToast } from "../../toast/Toast";
+import { showErrorToast, showFeedErrorToast, showSuccessToast } from "../../toast/Toast";
 import CommentModal from "../../components/modals/CommentModal";
 import LikeModal from "../../components/modals/LikeModal";
 import ShareModal from "../../components/modals/ShareModal";
@@ -25,6 +25,7 @@ import API from "../../api/Api";
 import { AnimatePresence } from "framer-motion";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
 import { mergeUpdatedPost } from "../../utils/postHelpers";
+import { applySavedFlag, isPostSaved, syncSavedStateAcrossApp, toggleSavedPostRequest } from "../../utils/savedPosts";
 
 const searchResultsCache = new Map();
 
@@ -430,6 +431,40 @@ function SearchPage() {
     setModalIndex(index);
   };
 
+  const handleSave = async (postToSave) => {
+    if (!user) return setShowAuthModal(true);
+    const postId = postToSave.id || postToSave._id;
+    if (!postId) return;
+
+    const prevSaved = isPostSaved(postToSave);
+    const nextSaved = !prevSaved;
+
+    setPosts((prev) => prev.map((p) => applySavedFlag(p, postId, nextSaved)));
+    setImagePost((prev) => applySavedFlag(prev, postId, nextSaved));
+
+    try {
+      const finalSaved = await toggleSavedPostRequest(postId, nextSaved);
+      syncSavedStateAcrossApp(postId, finalSaved);
+      searchResultsCache.forEach((cached, key) => {
+        if (Array.isArray(cached?.posts)) {
+          searchResultsCache.set(key, {
+            ...cached,
+            posts: cached.posts.map((p) => applySavedFlag(p, postId, finalSaved)),
+          });
+        }
+      });
+      showSuccessToast(finalSaved ? "Post saved" : "Post removed from saved");
+    } catch (err) {
+      setPosts((prev) => prev.map((p) => applySavedFlag(p, postId, prevSaved)));
+      setImagePost((prev) => applySavedFlag(prev, postId, prevSaved));
+      if (err.response?.status === 401) {
+        setShowAuthModal(true);
+      } else if (err.response?.status !== 429) {
+        showErrorToast(err.response?.data?.message || "Could not update saved post");
+      }
+    }
+  };
+
   useEffect(() => {
     const handlePostUpdated = (e) => {
       const updatedPost = e.detail;
@@ -460,8 +495,26 @@ function SearchPage() {
         }
       });
     };
+    const handlePostSaved = (e) => {
+      const { postId, saved } = e.detail || {};
+      if (!postId) return;
+      setPosts((prev) => prev.map((p) => applySavedFlag(p, postId, saved)));
+      setImagePost((prev) => applySavedFlag(prev, postId, saved));
+      searchResultsCache.forEach((cached, key) => {
+        if (Array.isArray(cached?.posts)) {
+          searchResultsCache.set(key, {
+            ...cached,
+            posts: cached.posts.map((p) => applySavedFlag(p, postId, saved)),
+          });
+        }
+      });
+    };
     window.addEventListener("hotdrop:post-updated", handlePostUpdated);
-    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+    window.addEventListener("hotdrop:post-saved", handlePostSaved);
+    return () => {
+      window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+      window.removeEventListener("hotdrop:post-saved", handlePostSaved);
+    };
   }, []);
 
   const popularTags = ["React", "NextJS", "TailwindCSS", "NodeJS", "FullStack", "AI"];
@@ -590,6 +643,7 @@ function SearchPage() {
                 onImageClick={handleImageClick}
                 onComment={setCommentPost}
                 onShare={setSharePost}
+                onSave={handleSave}
                 onViewLikes={setLikePost}
                 onPreview={setPreviewUrl}
                 onRequireAuth={() => setShowAuthModal(true)}
@@ -638,6 +692,7 @@ function SearchPage() {
           setLikePost={setLikePost}
           setCommentPost={setCommentPost} 
           setSharePost={setSharePost}
+          onSave={handleSave}
         />
       )}
 

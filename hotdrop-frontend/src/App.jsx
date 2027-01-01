@@ -19,6 +19,7 @@ import AllPost from './pages/feed/AllPost';
 import SearchPage from './pages/Search/SearchPage';
 import NotFoundPage from './pages/error/NotFoundPage';
 import DeveloperAnalytics from './pages/dashboard/DeveloperAnalytics';
+import SavedPosts from './pages/post/SavedPosts';
 import AccountSettings from './pages/settings/AccountSettings';
 import AdminUsers from './pages/admin/AdminUsers';
 import ContactUs from './pages/contact/ContactUs';
@@ -75,7 +76,7 @@ function AppLayout() {
   const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
   const { isCreatePostOpen, closeCreatePost, editingPost, closeEditPost } = useUIStore();
 
-  const showNavbar = location.pathname === '/' || location.pathname === '/feed';
+  const showNavbar = location.pathname === '/' || location.pathname === '/feed' || location.pathname === '/saved';
 
   const isMyProfile =
     location.pathname === '/profile/me' ||
@@ -88,6 +89,8 @@ function AppLayout() {
   const showBottomNav =
     location.pathname === '/' ||
     location.pathname === '/feed' ||
+    location.pathname === '/saved' ||
+    location.pathname === '/search' ||
     isMyProfile ||
     location.pathname === '/settings' ||
     location.pathname === '/account-settings';
@@ -178,6 +181,10 @@ const router = createBrowserRouter([
         {
           path: '/feed',
           element: <AllPost />,
+        },
+        {
+          path: '/saved',
+          element: <SavedPosts />,
         },
         {
           path: '/search',

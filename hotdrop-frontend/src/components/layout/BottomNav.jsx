@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Flame, Search, Plus, TrendingUp, User } from "lucide-react";
+import { Flame, Search, Plus, Bookmark, User } from "lucide-react";
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import SearchModal from "../modals/SearchModal";
 import dp from "../../assets/dp.jpg";
@@ -73,7 +73,7 @@ const BottomNav = () => {
           <button
             onClick={() => setIsSearchModalOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 py-1 px-3 rounded-2xl transition-all cursor-pointer ${
-              isActive("/search") && !location.search.includes("trending")
+              isActive("/search")
                 ? "text-blue-600 font-black scale-105"
                 : "text-slate-500 font-semibold hover:text-slate-900"
             }`}
@@ -81,10 +81,10 @@ const BottomNav = () => {
             <div className="relative">
               <Search
                 className={`h-5 w-5 transition-transform ${
-                  isActive("/search") && !location.search.includes("trending") ? "stroke-[2.5] text-blue-600" : "text-slate-400"
+                  isActive("/search") ? "stroke-[2.5] text-blue-600" : "text-slate-400"
                 }`}
               />
-              {isActive("/search") && !location.search.includes("trending") && (
+              {isActive("/search") && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-blue-600" />
               )}
             </div>
@@ -103,26 +103,26 @@ const BottomNav = () => {
           </div>
 
           <Link
-            to="/search?q=trending"
+            to="/saved"
             className={`flex flex-col items-center justify-center gap-0.5 py-1 px-3 rounded-2xl transition-all ${
-              isActive("/search") && location.search.includes("trending")
+              isActive("/saved")
                 ? "text-blue-600 font-black scale-105"
                 : "text-slate-500 font-semibold hover:text-slate-900"
             }`}
           >
             <div className="relative">
-              <TrendingUp
+              <Bookmark
                 className={`h-5 w-5 transition-transform ${
-                  isActive("/search") && location.search.includes("trending")
-                    ? "stroke-[2.5] text-blue-600"
+                  isActive("/saved")
+                    ? "stroke-[2.5] text-blue-600 fill-blue-600/20"
                     : "text-slate-400"
                 }`}
               />
-              {isActive("/search") && location.search.includes("trending") && (
+              {isActive("/saved") && (
                 <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-blue-600" />
               )}
             </div>
-            <span className="text-[10px] tracking-tight">Trending</span>
+            <span className="text-[10px] tracking-tight">Saved</span>
           </Link>
 
           <button

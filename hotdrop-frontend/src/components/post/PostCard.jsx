@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { formatRelativeTime } from "../../utils/dateUtils";
 import {
   Heart,
-  MessageCircle,
   Share2,
   Clock,
   Globe,
@@ -16,8 +15,10 @@ import {
 import { toast } from "react-toastify";
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import { showDeadLinkToast } from "../../toast/Toast";
+import { isPostSaved } from "../../utils/savedPosts";
 import PostTags from "./PostTags";
 import PostDescription from "./PostDescription";
+import PostActions from "./PostActions";
 import dp from "../../assets/dp.jpg";
 
 const formatTime = (dateString) => formatRelativeTime(dateString, "recently");
@@ -28,11 +29,13 @@ function PostCard({
   onImageClick,
   onComment,
   onShare,
+  onSave,
   onViewLikes,
   onPreview,
   onRequireAuth,
   onEdit,
   showHeaderShare = false,
+  allowPublicAccess = false,
 }) {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -50,6 +53,7 @@ function PostCard({
   const isLiked =
     post.liked ??
     (post.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)));
+  const isSaved = isPostSaved(post);
   const isOwner = Boolean(
     user &&
       ((owner.id || owner._id) && (user.id || user._id)
@@ -58,6 +62,7 @@ function PostCard({
           ownerHandle &&
           ownerHandle.toLowerCase() === user.hotdropId.toLowerCase())
   );
+  const canViewContent = Boolean(user) || allowPublicAccess;
   const isLinkDead = post.isLinkDead ?? post.linkDead ?? false;
   const projectLink = post.projectLink || post.projectUrl;
 
@@ -80,7 +85,7 @@ function PostCard({
   };
 
   const handleCardImageClick = () => {
-    if (!user) {
+    if (!canViewContent) {
       if (onRequireAuth) onRequireAuth();
       return;
     }
@@ -105,7 +110,7 @@ function PostCard({
 
   const handlePreviewClick = (e) => {
     e.preventDefault();
-    if (!user) {
+    if (!canViewContent) {
       if (onRequireAuth) onRequireAuth();
       return;
     }
@@ -118,25 +123,13 @@ function PostCard({
     }
   };
 
-  const renderLikesCounter = () => {
-    if (onViewLikes) {
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            if (!user && onRequireAuth) return onRequireAuth();
-            onViewLikes(post);
-          }}
-          aria-label="View users who liked this post"
-          className="text-xs font-black text-slate-800 hover:text-blue-600 transition-colors cursor-pointer bg-transparent border-0 p-0"
-        >
-          {likeCount}
-        </button>
-      );
-    }
-
-    return <span className="text-xs font-black text-slate-800">{likeCount}</span>;
-  };
+  const handleLikeClick = () => onLike && onLike(post);
+  const handleViewLikesClick = onViewLikes
+    ? () => {
+        if (!user && onRequireAuth) return onRequireAuth();
+        onViewLikes(post);
+      }
+    : undefined;
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/70 shadow-sm hover:shadow-xl transition-all duration-500 overflow-hidden flex flex-col group/card">
@@ -212,7 +205,7 @@ function PostCard({
               </div>
             )}
 
-            {!user && (
+            {!canViewContent && (
               <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[3px] flex items-center justify-center">
                 <div className="bg-white/95 px-4 py-2.5 rounded-2xl flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-900 shadow-2xl">
                   <Lock size={14} className="text-blue-600" /> Sign In to View Image
@@ -304,11 +297,11 @@ function PostCard({
                 </div>
                 <div
                   className={`flex flex-col truncate transition-all ${
-                    !user ? "blur-[4px] select-none" : ""
+                    !canViewContent ? "blur-[4px] select-none" : ""
                   }`}
                 >
                   <span className="text-xs font-bold text-slate-700 truncate tracking-tight group-hover/link:text-blue-600 transition-colors">
-                    {user
+                    {canViewContent
                       ? projectLink?.replace("https://", "").replace("www.", "")
                       : "hidden-project-url-protected"}
                   </span>
@@ -316,7 +309,7 @@ function PostCard({
               </div>
 
               <div className="flex items-center gap-2">
-                {!user ? (
+                {!canViewContent ? (
                   <div className="bg-blue-600 text-white px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-sm">
                     <Lock size={11} />
                     <span className="text-[10px] font-black uppercase tracking-wider">Unlock</span>
@@ -348,55 +341,24 @@ function PostCard({
 
         <PostDescription description={post.description} />
 
-        <div className="flex items-center gap-6 sm:gap-8 border-t border-slate-100 pt-3.5 mt-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onLike && onLike(post)}
-              aria-label={isLiked ? "Unlike post" : "Like post"}
-              className="flex items-center cursor-pointer group/like bg-transparent border-0 p-0"
-            >
-              <Heart
-                size={22}
-                className={`transition-all duration-300 ${
-                  isLiked
-                    ? "fill-red-500 text-red-500 scale-110"
-                    : "text-slate-400 group-hover/like:text-red-500"
-                }`}
-              />
-            </button>
-            {renderLikesCounter()}
-          </div>
-
-          <button
-            type="button"
-            className="flex items-center gap-2 cursor-pointer group/comment bg-transparent border-0 p-0"
-            onClick={() => {
-              if (!user && onRequireAuth) return onRequireAuth();
-              if (onComment) onComment(post);
-            }}
-          >
-            <MessageCircle
-              size={22}
-              className="text-slate-400 group-hover/comment:text-blue-600 transition-colors"
-            />
-            <span className="text-xs font-black text-slate-800">{commentCount}</span>
-          </button>
-
-          <button
-            type="button"
-            className="flex items-center gap-2 cursor-pointer group/share ml-auto bg-transparent border-0 p-0"
-            onClick={handleShareClick}
-          >
-            <Share2
-              size={20}
-              className="text-slate-400 group-hover/share:text-blue-600 transition-colors"
-            />
-            <span className="text-[11px] font-bold text-slate-500 group-hover/share:text-blue-600 hidden sm:inline">
-              Share
-            </span>
-          </button>
-        </div>
+        <PostActions
+          isLiked={isLiked}
+          isSaved={isSaved}
+          likeCount={likeCount}
+          commentCount={commentCount}
+          onLike={handleLikeClick}
+          onViewLikes={handleViewLikesClick}
+          onComment={() => {
+            if (!user && onRequireAuth) return onRequireAuth();
+            if (onComment) onComment(post);
+          }}
+          onShare={handleShareClick}
+          onSave={() => {
+            if (!user && onRequireAuth) return onRequireAuth();
+            if (onSave) onSave(post);
+          }}
+          className="border-t border-slate-100 pt-3.5 mt-1"
+        />
       </div>
     </div>
   );

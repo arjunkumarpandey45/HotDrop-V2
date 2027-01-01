@@ -4,9 +4,6 @@ import {
   ChevronRight,
   Globe,
   ExternalLink,
-  Heart,
-  MessageCircle,
-  Share2,
   Trash2,
   Pencil,
   MoreVertical,
@@ -19,10 +16,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import PreviewModal from "./PreviewModal";
 import PostTags from "../post/PostTags";
+import PostActions from "../post/PostActions";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../../api/Api";
 import { toast } from "react-toastify";
-import { showProjectDeletedToast, showDeadLinkToast } from "../../toast/Toast";
+import { showProjectDeletedToast, showDeadLinkToast, showErrorToast, showSuccessToast } from "../../toast/Toast";
+import { isPostSaved, syncSavedStateAcrossApp, toggleSavedPostRequest } from "../../utils/savedPosts";
 
 function ImageModal({
   post,
@@ -35,6 +34,7 @@ function ImageModal({
   setLikePost,
   setCommentPost,
   setSharePost,
+  onSave,
   ownerOverride,
 }) {
   const navigate = useNavigate();
@@ -65,6 +65,7 @@ function ImageModal({
   const projectUrl = livePost.projectUrl || livePost.projectLink;
   const isLinkDead = livePost.linkDead ?? livePost.isLinkDead ?? false;
   const isLiked = livePost.liked ?? (livePost.likes?.some((l) => String(l.id || l._id || l) === String(currentUser?.id || currentUser?._id)));
+  const isSaved = isPostSaved(livePost);
   const likeCount = livePost.likeCount ?? livePost.likes?.length ?? 0;
   const commentCount = livePost.commentCount ?? livePost.comments?.length ?? 0;
 
@@ -561,79 +562,44 @@ function ImageModal({
               </div>
             </div>
 
-            <div className="flex justify-between items-center p-4 border-t border-slate-100 bg-slate-50/50 mt-auto">
-              <div className="flex gap-5 items-center">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleLike(livePost);
-                    }}
-                    className="flex items-center group/like"
-                    aria-label={isLiked ? "Unlike project" : "Like project"}
-                  >
-                    <Heart
-                      size={18}
-                      className={`transition-transform duration-200 group-hover/like:scale-110 ${
-                        isLiked ? "fill-rose-500 text-rose-500" : "text-slate-400"
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (setLikePost) setLikePost(livePost);
-                    }}
-                    className="text-xs font-bold text-slate-700 hover:text-blue-600 cursor-pointer"
-                    aria-label="View users who liked this project"
-                  >
-                    {likeCount}
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (setCommentPost) setCommentPost(livePost);
-                    }}
-                    className="flex items-center gap-1.5 group/comment"
-                    aria-label="Comments"
-                  >
-                    <MessageCircle
-                      size={18}
-                      className="text-slate-400 group-hover/comment:text-blue-600 transition"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (setCommentPost) setCommentPost(livePost);
-                    }}
-                    className="text-xs font-bold text-slate-700 hover:text-blue-600 cursor-pointer"
-                    aria-label="View comments"
-                  >
-                    {commentCount}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (setSharePost) setSharePost(livePost);
-                }}
-                className="p-1.5 hover:bg-white rounded-xl transition text-slate-400 hover:text-slate-700"
-                aria-label="Share project"
-              >
-                <Share2 size={16} />
-              </button>
-            </div>
+            <PostActions
+              isLiked={isLiked}
+              isSaved={isSaved}
+              likeCount={likeCount}
+              commentCount={commentCount}
+              onLike={() => handleLike(livePost)}
+              onViewLikes={() => {
+                if (setLikePost) setLikePost(livePost);
+              }}
+              onComment={() => {
+                if (setCommentPost) setCommentPost(livePost);
+              }}
+              onShare={() => {
+                if (setSharePost) setSharePost(livePost);
+              }}
+              onSave={async () => {
+                if (!currentUser) return;
+                if (onSave) {
+                  onSave(livePost);
+                  return;
+                }
+                const targetId = livePost.id || livePost._id;
+                if (!targetId) return;
+                const nextSaved = !isSaved;
+                syncSavedStateAcrossApp(targetId, nextSaved);
+                try {
+                  const finalSaved = await toggleSavedPostRequest(targetId, nextSaved);
+                  syncSavedStateAcrossApp(targetId, finalSaved);
+                  showSuccessToast(finalSaved ? "Post saved" : "Post removed from saved");
+                } catch (err) {
+                  syncSavedStateAcrossApp(targetId, isSaved);
+                  if (err.response?.status !== 429) {
+                    showErrorToast(err.response?.data?.message || "Could not update saved post");
+                  }
+                }
+              }}
+              className="p-4 border-t border-slate-100 bg-slate-50/50 mt-auto"
+            />
           </div>
         </motion.div>
       </AnimatePresence>

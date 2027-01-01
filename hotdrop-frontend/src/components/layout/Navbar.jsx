@@ -7,6 +7,7 @@ import {
   Menu,
   X,
   Notebook,
+  Bookmark,
   UserPlus,
   ArrowRight,
   Globe,
@@ -523,6 +524,7 @@ const Navbar = () => {
                       <User className="h-4 w-4 text-blue-600" />
                       <span>My Account</span>
                     </Link>
+                    
                     <Link
                       to={isLoggedIn ? "/analytics" : "/login"}
                       onClick={() => setIsMobileSettingsOpen(false)}
@@ -591,6 +593,7 @@ const Navbar = () => {
                         >
                           <User className="h-4 w-4 text-blue-600" /> My Profile
                         </Link>
+                    
                         <Link
                           to="/analytics"
                           onClick={() => setIsProfileOpen(false)}
@@ -651,6 +654,16 @@ const Navbar = () => {
               }`}
             >
               <Notebook className="h-5 w-5" /> Global Feed
+            </Link>
+
+            <Link
+              to="/saved"
+              onClick={() => setIsSidebarOpen(false)}
+              className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
+                isActive("/saved") ? "bg-blue-50 text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <Bookmark className="h-5 w-5" /> Saved Posts
             </Link>
 
             {isLoggedIn && isAdmin && (

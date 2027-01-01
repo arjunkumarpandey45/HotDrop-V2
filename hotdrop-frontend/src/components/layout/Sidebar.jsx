@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import { 
   Flame, 
+  Bookmark,
   Sparkles, 
   Globe, 
   Zap, 
@@ -32,6 +33,7 @@ const Sidebar = () => {
   const { isLoggedIn } = useAuthStore();
 
   const isHome = location.pathname === "/" || location.pathname === "/feed";
+  const isSaved = location.pathname === "/saved";
 
   return (
     <aside className="space-y-4 select-none pb-4">
@@ -51,6 +53,19 @@ const Sidebar = () => {
             <div className="flex items-center gap-2.5">
               <Flame size={17} className={isHome ? "text-blue-600 fill-blue-600/20" : "text-orange-500"} />
               <span>Global Feed</span>
+            </div>
+          </Link>
+          <Link
+            to="/saved"
+            className={`flex items-center justify-between px-3 py-2.5 rounded-2xl font-bold text-xs transition-colors ${
+              isSaved
+                ? "bg-blue-50 text-blue-600 font-black shadow-2xs"
+                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Bookmark size={17} className={isSaved ? "text-blue-600 fill-blue-600/20" : "text-slate-500"} />
+              <span>Saved Posts</span>
             </div>
           </Link>
         </nav>

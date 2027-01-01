@@ -1,7 +1,6 @@
 import { useAuthStore, useUIStore } from "../../store/useAuthStore";
 import {
   Heart,
-  MessageCircle,
   Share2,
   ChevronLeft,
   ChevronRight,
@@ -21,15 +20,17 @@ import LikeModal from "../../components/modals/LikeModal";
 import ShareModal from "../../components/modals/ShareModal";
 import PreviewModal from "../../components/modals/PreviewModal";
 import PostTags from "../../components/post/PostTags";
+import PostActions from "../../components/post/PostActions";
 import API from "../../api/Api";
 import { toast } from "react-toastify";
-import { showProjectDeletedToast, showErrorToast, showDeadLinkToast } from "../../toast/Toast";
+import { showProjectDeletedToast, showErrorToast, showDeadLinkToast, showSuccessToast } from "../../toast/Toast";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import dp from "../../assets/dp.jpg";
 import { useEffect, useState, useRef, useCallback } from "react";
 import LoadMoreTrigger from "../../components/common/LoadMoreTrigger";
 import { mergeUpdatedPost } from "../../utils/postHelpers";
+import { applySavedFlag, isPostSaved, syncSavedStateAcrossApp, toggleSavedPostRequest } from "../../utils/savedPosts";
 
 function UserPost({
   postsOverride,
@@ -113,8 +114,18 @@ function UserPost({
           : prev
       );
     };
+    const handlePostSaved = (e) => {
+      const { postId, saved } = e.detail || {};
+      if (!postId) return;
+      setImagePost((prev) => applySavedFlag(prev, postId, saved));
+      setHoveredPost((prev) => applySavedFlag(prev, postId, saved));
+    };
     window.addEventListener("hotdrop:post-updated", handlePostUpdated);
-    return () => window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+    window.addEventListener("hotdrop:post-saved", handlePostSaved);
+    return () => {
+      window.removeEventListener("hotdrop:post-updated", handlePostUpdated);
+      window.removeEventListener("hotdrop:post-saved", handlePostSaved);
+    };
   }, []);
 
   const sourcePosts = postsOverride || userPosts || user?.posts || [];
@@ -325,6 +336,36 @@ function UserPost({
     }
   };
 
+  const handleSave = async (postToSave) => {
+    if (!user) {
+      setShowAuthModal(true);
+      return;
+    }
+    const targetId = postToSave.id || postToSave._id;
+    if (!targetId) return;
+
+    const prevSaved = isPostSaved(postToSave);
+    const nextSaved = !prevSaved;
+
+    syncSavedStateAcrossApp(targetId, nextSaved);
+    setImagePost((prev) => applySavedFlag(prev, targetId, nextSaved));
+
+    try {
+      const finalSaved = await toggleSavedPostRequest(targetId, nextSaved);
+      syncSavedStateAcrossApp(targetId, finalSaved);
+      setImagePost((prev) => applySavedFlag(prev, targetId, finalSaved));
+      showSuccessToast(finalSaved ? "Post saved" : "Post removed from saved");
+    } catch (error) {
+      syncSavedStateAcrossApp(targetId, prevSaved);
+      setImagePost((prev) => applySavedFlag(prev, targetId, prevSaved));
+      if (error.response?.status === 401) {
+        setShowAuthModal(true);
+      } else if (error.response?.status !== 429) {
+        showErrorToast(error.response?.data?.message || "Could not update saved post");
+      }
+    }
+  };
+
   const triggerDoubleTapLike = useCallback((post) => {
     const pId = post.id || post._id;
     if (!user) {
@@ -479,6 +520,7 @@ function UserPost({
           const creatorAvatar = creator?.profilePicture || creator?.profileImageUrl || dp;
           const creatorHandle = creator?.hotdropId || "user";
           const isLiked = post.liked ?? (post.likes?.some((l) => String(l.id || l._id || l) === String(user?.id || user?._id)));
+          const isSaved = isPostSaved(post);
           const likeCount = post.likeCount ?? post.likes?.length ?? 0;
           const commentCount = post.commentCount ?? post.comments?.length ?? 0;
           const isExpanded = !!expandedMap[pId];
@@ -828,59 +870,27 @@ function UserPost({
                     <span>{formatRelativeTime(post.createdAt, "just now")}</span>
                   </div>
 
-                  <div className="flex justify-between items-center mt-auto border-t pt-3">
-                    <div className="flex gap-5 items-center">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleLike(post)}
-                          aria-label={isLiked ? "Unlike post" : "Like post"}
-                          className="cursor-pointer bg-transparent border-0 p-0 flex items-center"
-                        >
-                          <Heart
-                            size={18}
-                            className={`transition-colors active:scale-125 ${
-                              isLiked ? "fill-red-500 text-red-500" : "text-slate-400"
-                            }`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!user) return setShowAuthModal(true);
-                            setLikePost(post);
-                          }}
-                          aria-label="View likers"
-                          className="text-xs cursor-pointer font-semibold bg-transparent border-0 p-0 text-slate-700 hover:text-blue-600 transition-colors"
-                        >
-                          {likeCount}
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0 text-slate-700"
-                        onClick={() => {
-                          if (!user) return setShowAuthModal(true);
-                          setCommentPost(post);
-                        }}
-                      >
-                        <MessageCircle size={18} className="text-slate-400" />
-                        <span className="text-xs font-semibold">{commentCount}</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!user) return setShowAuthModal(true);
-                        setSharePost(post);
-                      }}
-                      className="p-1 cursor-pointer"
-                    >
-                      <Share2 size={16} className="text-slate-400" />
-                    </button>
-                  </div>
+                  <PostActions
+                    isLiked={isLiked}
+                    isSaved={isSaved}
+                    likeCount={likeCount}
+                    commentCount={commentCount}
+                    onLike={() => handleLike(post)}
+                    onViewLikes={() => {
+                      if (!user) return setShowAuthModal(true);
+                      setLikePost(post);
+                    }}
+                    onComment={() => {
+                      if (!user) return setShowAuthModal(true);
+                      setCommentPost(post);
+                    }}
+                    onShare={() => {
+                      if (!user) return setShowAuthModal(true);
+                      setSharePost(post);
+                    }}
+                    onSave={() => handleSave(post)}
+                    className="mt-auto border-t border-slate-100 pt-3"
+                  />
                 </div>
               </div>
             </div>
@@ -1000,6 +1010,7 @@ function UserPost({
           setLikePost={setLikePost}
           setCommentPost={setCommentPost}
           setSharePost={setSharePost}
+          onSave={handleSave}
           ownerOverride={ownerOverride}
         />
       )}
