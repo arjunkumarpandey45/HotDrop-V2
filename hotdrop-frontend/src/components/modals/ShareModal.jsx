@@ -4,17 +4,28 @@ import { X, Copy, Check, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { FaWhatsapp, FaXTwitter, FaLinkedin } from "react-icons/fa6";
 
-function ShareModal({ post, onClose }) {
+function ShareModal({
+  post,
+  shareUrl,
+  title = "Share project",
+  copyLabel = "Copy Share Link",
+  qrCaption = "Scan QR code to open project",
+  onClose,
+}) {
   const pId = post?.shareUrl || post?.id || post?._id;
-  const postUrl = `${window.location.origin}/posts/share/${pId}`;
+  const targetUrl = shareUrl || `${window.location.origin}/posts/share/${pId}`;
 
   const [copied, setCopied] = useState(false);
   const [showQR, setShowQR] = useState(false);
 
   const copyLink = async () => {
-    await navigator.clipboard.writeText(postUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(targetUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy share link:", err);
+    }
   };
 
   useEffect(() => {
@@ -47,7 +58,7 @@ function ShareModal({ post, onClose }) {
 
         <div className="flex justify-between items-center mb-4 pt-3">
           <h2 className="font-extrabold text-slate-900 text-base tracking-tight">
-            Share project
+            {title}
           </h2>
 
           <button
@@ -62,7 +73,7 @@ function ShareModal({ post, onClose }) {
         <div className="h-[2px] w-full bg-gradient-to-r from-orange-500 via-blue-500 to-emerald-400 mb-4 rounded-full" />
 
         <div className="border border-slate-200 rounded-xl p-3 text-xs font-medium text-slate-700 mb-4 truncate bg-slate-50 shadow-inner">
-          {postUrl}
+          {targetUrl}
         </div>
 
         {!showQR ? (
@@ -82,7 +93,7 @@ function ShareModal({ post, onClose }) {
                   )}
                 </div>
 
-                {copied ? "Copied to Clipboard!" : "Copy Share Link"}
+                {copied ? "Copied to Clipboard!" : copyLabel}
               </div>
             </button>
 
@@ -98,7 +109,7 @@ function ShareModal({ post, onClose }) {
             </button>
 
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(postUrl)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(targetUrl)}`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-3 border border-slate-200 rounded-xl px-4 py-2.5 hover:bg-emerald-50 hover:border-emerald-200 transition"
@@ -110,7 +121,7 @@ function ShareModal({ post, onClose }) {
             </a>
 
             <a
-              href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(postUrl)}`}
+              href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(targetUrl)}`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-3 border border-slate-200 rounded-xl px-4 py-2.5 hover:bg-sky-50 hover:border-sky-200 transition"
@@ -122,7 +133,7 @@ function ShareModal({ post, onClose }) {
             </a>
 
             <a
-              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(postUrl)}`}
+              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(targetUrl)}`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-3 border border-slate-200 rounded-xl px-4 py-2.5 hover:bg-blue-50 hover:border-blue-200 transition"
@@ -136,11 +147,11 @@ function ShareModal({ post, onClose }) {
         ) : (
           <div className="flex flex-col items-center gap-4 py-2">
             <div className="theme-keep-light p-4 border border-slate-200 rounded-2xl bg-white shadow-sm">
-              <QRCodeSVG value={postUrl} size={160} />
+              <QRCodeSVG value={targetUrl} size={160} />
             </div>
 
             <span className="text-xs text-slate-500 font-medium">
-              Scan QR code to open project
+              {qrCaption}
             </span>
 
             <button
